@@ -154,8 +154,7 @@ intellijPlatform {
               <li><b>Lesson viewer</b> &mdash; browse every learned lesson with recall counts and severity.</li>
             </ul>
             <p><b>Free plan, one sign-in.</b> Once you agree, the plugin opens your browser once to sign in with
-            GitHub, Google or e-mail. A new account gets 14 days of the Solo plan, then continues on Free.
-            No credit card, no key to paste.</p>
+            GitHub, Google or e-mail. Free plan for one project. Paid plans start with a 7-day trial.</p>
             <p><b>Privacy.</b> The plugin asks before it sends anything. It can send the relative path of the files you open
             (never their contents) and your lessons to api.cachly.dev; usage statistics are a separate, optional choice.
             Your API key is kept in the IDE password safe. See the
@@ -163,7 +162,7 @@ intellijPlatform {
             <p><img src="https://cachly.dev/screenshots/intellij/shot1-hero.png" alt="Cachly Brain in a JetBrains IDE: status bar with lesson count and the briefing on project open" width="720"></p>
             <p><img src="https://cachly.dev/screenshots/intellij/shot3-lessons.png" alt="Lesson viewer: every learned lesson with recall count and severity" width="720"></p>
             <p><img src="https://cachly.dev/screenshots/intellij/shot2-doctor.png" alt="Brain Doctor: checks API key, instance and network, and names the fix" width="720"></p>
-            <p>Works with the Cachly MCP server. Free tier forever &middot; GDPR &middot; EU servers.</p>
+            <p>Works with the Cachly MCP server. GDPR &middot; EU servers.</p>
         """.trimIndent()
         changeNotes = changeNotesFromChangelog()
         ideaVersion {
