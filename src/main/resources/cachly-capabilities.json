@@ -4,6 +4,9 @@
     "Cachly.ShowBrainHealth": "brain_lessons",
     "Cachly.ShowLessons": "brain_lessons",
     "Cachly.SaveLesson": "brain_lessons",
+    "Cachly.ImportGitLessons": "brain_lessons",
+    "Cachly.InviteTeammate": "setup_auth",
+    "Cachly.AuditRuleFiles": "setup_auth",
     "Cachly.SetupBrain": "setup_auth",
     "Cachly.BrainDoctor": "setup_auth"
   }

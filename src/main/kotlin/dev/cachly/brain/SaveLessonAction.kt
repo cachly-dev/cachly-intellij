@@ -2,6 +2,7 @@ package dev.cachly.brain
 
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
@@ -12,8 +13,8 @@ import java.awt.GridBagLayout
 import java.awt.Insets
 import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.JTextArea
 import javax.swing.JScrollPane
+import javax.swing.JTextArea
 
 class SaveLessonAction : AnAction() {
 
@@ -21,7 +22,19 @@ class SaveLessonAction : AnAction() {
         val project = e.project ?: return
         // Ohne Einwilligung bleibt die Lektion nicht im Netz: besser vorher sagen als hinterher "Failed".
         if (!EinwilligungFrage.fuerAktion(project)) return
-        val dialog = SaveLessonDialog(project)
+
+        val editor = e.getData(CommonDataKeys.EDITOR)
+        val selected = editor?.selectionModel?.selectedText?.trim().orEmpty()
+        val vFile = e.getData(CommonDataKeys.VIRTUAL_FILE)
+        val suggestedTopic = vFile?.nameWithoutExtension
+            ?.lowercase()
+            ?.replace(Regex("[^a-z0-9]+"), "-")
+            ?.trim('-')
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { "code:$it" }
+            .orEmpty()
+
+        val dialog = SaveLessonDialog(project, initialTopic = suggestedTopic, initialLesson = selected.take(800))
         if (dialog.showAndGet()) {
             val topic = dialog.topicField.text.trim()
             val lesson = dialog.lessonArea.text.trim()
@@ -41,10 +54,14 @@ class SaveLessonAction : AnAction() {
     }
 }
 
-class SaveLessonDialog(project: Project) : DialogWrapper(project) {
+class SaveLessonDialog(
+    project: Project,
+    initialTopic: String = "",
+    initialLesson: String = "",
+) : DialogWrapper(project) {
 
-    val topicField = JBTextField(30)
-    val lessonArea = JTextArea(5, 40).apply {
+    val topicField = JBTextField(initialTopic, 30)
+    val lessonArea = JTextArea(initialLesson, 5, 40).apply {
         lineWrap = true
         wrapStyleWord = true
     }

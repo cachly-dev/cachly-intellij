@@ -3,9 +3,9 @@
 > **Explain it once. Every AI knows it.**  
 > The bug you fixed. Why you chose Postgres. The deploy step that always breaks — and everything your teammates learned. cachly keeps your project's rules, decisions and fixes, so they stay when someone leaves the team and every AI tool reads them. Claude and ChatGPT remember your preferences; cachly keeps what your project has learned.
 >
-> **This plugin puts that knowledge in front of you** — lessons learned, tokens saved, session history and brain health, right in your IDE's status bar. Works in every JetBrains IDE.
+> **This plugin puts that knowledge right inside your JetBrains IDE** — a native right-rail **Cachly Brain** tool window, JetBrains AI Assistant & Junie MCP setup, pure-Kotlin Git history import (no Node/npx required), and a built-in **offline AI rule security inspector** (zero login, zero network) for `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and `SKILL.md`.
 >
-> **Sign in once, then it runs.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail. A new account gets 14 days of the Solo plan, then continues on Free. No credit card, no key to paste. EU servers, GDPR.
+> **Free forever for solo projects.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail (Free plan: 1 person, 1 Brain, 500 recalls/month, no credit card). Paid Team (€15/seat) and Business (€29/seat, SSO) plans start with a 7-day trial. Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
 <p align="center">
   <a href="https://plugins.jetbrains.com/plugin/32059-cachly-brain">
@@ -56,19 +56,18 @@ You've set up the cachly MCP server. Your AI assistant is now learning and remem
 
 ## Features
 
-- **Status bar widget** — Live lesson count and brain health (`🧠 Brain: 42 lessons`)
-- **Brain Health Dialog** — Storage usage, tier, recalls, estimated tokens saved (an estimate, no money)
-- **Lessons View** — All lessons with topic, outcome, recall count, and what worked
-- **Auto-refresh** — Configurable interval (default 5 minutes)
-- **All JetBrains IDEs** — IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider, and more
+- **Cachly Brain Tool Window** — Right-rail panel showing lessons matching your open file, team lessons, offline rule-audit status, and 1-click actions (*Import Git*, *Scan Rules*, *Invite Team*)
+- **Offline AI Rule Security Inspector *(0 network, no login)*** — Native editor inspection highlighting leaked secrets (redacted), prompt injections, invisible Unicode / BiDi characters, `--no-verify` bypasses and dead paths in `CLAUDE.md`, `.cursorrules`, `AGENTS.md`, `SKILL.md`, and `copilot-instructions.md`
+- **JetBrains AI Assistant & Junie MCP Connect** — Connects your Brain to JetBrains AI Assistant, Junie, Claude Code, Cursor and Copilot
+- **Native Git History Import (no Node/npx required)** — Seeds an empty Brain directly from your repo's bugfix & revert commits using native `git log`
+- **Right-click Save Selection** — Highlight any fix or rule in the editor → *Save Lesson to Brain* (no default shortcut, so none of IntelliJ's own is taken; assign one under Settings → Keymap)
+- **Status bar widget & Brain Doctor** — Live lesson count, recall stats, and 1-click connection diagnostics across IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider and more
 
 ---
 
 ## Setup
 
-The IntelliJ action-to-capability map is tracked in
-[`src/main/resources/cachly-capabilities.json`](src/main/resources/cachly-capabilities.json)
-and rendered in [`../../docs/generated/surface-parity.md`](../../docs/generated/surface-parity.md).
+The IntelliJ action-to-capability map is tracked in [`src/main/resources/cachly-capabilities.json`](src/main/resources/cachly-capabilities.json).
 
 ### From JetBrains Marketplace (recommended)
 **[Install Cachly Brain →](https://plugins.jetbrains.com/plugin/32059-cachly-brain)** or search for **"Cachly Brain"** in **Settings → Plugins → Marketplace**.

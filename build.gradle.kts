@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.cachly"
-version = "0.9.18"
+version = "0.10.0"
 
 // ── Die eigene Version als Datei ins Paket legen ──────────────────────────
 //
@@ -146,15 +146,15 @@ intellijPlatform {
             ChatGPT remember your preferences; cachly keeps what your project has learned. This plugin brings it
             into your JetBrains IDE.</p>
             <ul>
-              <li><b>One-click setup</b> &mdash; "Set Up AI Files" writes your MCP config, agent instructions, and a git post-commit learning hook. No terminal needed.</li>
-              <li><b>Brain Doctor</b> &mdash; diagnoses your connection (API key, instance, network) and points you straight to the fix.</li>
-              <li><b>Ambient learning</b> &mdash; detects repeated patterns and offers to save them as reusable lessons.</li>
-              <li><b>Proactive briefing</b> &mdash; surfaces your top lessons on project open, so the brain greets you instead of waiting to be asked.</li>
-              <li><b>Status bar widget</b> &mdash; live lesson count, brain health, and estimated tokens saved.</li>
-              <li><b>Lesson viewer</b> &mdash; browse every learned lesson with recall counts and severity.</li>
+              <li><b>Cachly Brain Tool Window</b> &mdash; right-rail panel showing lessons for your open file, team lessons, offline rule-audit status, and 1-click Git import &amp; team join.</li>
+              <li><b>Offline AI rule security inspector (zero login, zero network)</b> &mdash; highlights leaked secrets (redacted), prompt injections, hidden HTML comments, invisible Unicode and dead paths in <code>CLAUDE.md</code>, <code>.cursorrules</code>, <code>AGENTS.md</code> and <code>SKILL.md</code> right in the editor.</li>
+              <li><b>JetBrains AI Assistant &amp; Junie connect</b> &mdash; configures MCP for AI Assistant, Junie, Claude Code and Copilot, plus native Git history import without requiring Node/npx.</li>
+              <li><b>Right-click Save Selection</b> &mdash; highlight any fix or decision in the editor and save it straight to your team Brain (<code>Ctrl+Alt+Shift+L</code>).</li>
+              <li><b>Proactive briefing &amp; Brain Doctor</b> &mdash; surfaces relevant team lessons on project open and diagnoses API key, instance and network in one click.</li>
             </ul>
             <p><b>Free plan, one sign-in.</b> Once you agree, the plugin opens your browser once to sign in with
-            GitHub, Google or e-mail. Free plan for one project. Paid plans start with a 7-day trial.</p>
+            GitHub, Google or e-mail. Free plan for one project (no credit card). Paid Team and Business plans start with a 7-day trial.
+            By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.</p>
             <p><b>Privacy.</b> The plugin asks before it sends anything. It can send the relative path of the files you open
             (never their contents) and your lessons to api.cachly.dev; usage statistics are a separate, optional choice.
             Your API key is kept in the IDE password safe. See the

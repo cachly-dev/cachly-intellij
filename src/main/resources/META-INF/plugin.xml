@@ -12,6 +12,17 @@
                 id="CachlyBrainWidget"
                 implementation="dev.cachly.brain.CachlyStatusBarWidgetFactory"
                 order="after encodingWidget"/>
+        <toolWindow
+                id="Cachly Brain"
+                anchor="right"
+                factoryClass="dev.cachly.brain.CachlyToolWindowFactory"/>
+        <localInspection
+                shortName="CachlyRuleAudit"
+                displayName="Cachly AI rule file security &amp; hygiene (offline)"
+                groupName="Cachly Brain"
+                enabledByDefault="true"
+                level="ERROR"
+                implementationClass="dev.cachly.brain.RuleAuditInspection"/>
         <applicationConfigurable
                 parentId="tools"
                 instance="dev.cachly.brain.CachlySettingsConfigurable"
@@ -40,54 +51,56 @@
     </extensions>
 
     <actions>
-        <action id="Cachly.ConnectBrain"
-                class="dev.cachly.brain.ConnectBrainAction"
-                text="Connect Brain"
-                description="Get a Cachly Brain key — sign in in the browser, or link an existing one">
+        <group id="Cachly.ToolsMenu" text="Cachly Brain" popup="true">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.LinkAccount"
-                class="dev.cachly.brain.LinkAccountAction"
-                text="Link Account"
-                description="Move your test Brain into your cachly account — its lessons stay">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.ShowBrainHealth"
-                class="dev.cachly.brain.ShowBrainHealthAction"
-                text="Show Brain Health"
-                description="Show Cachly Brain health overview with recall stats">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.ShowLessons"
-                class="dev.cachly.brain.ShowLessonsAction"
-                text="Show Lessons"
-                description="Show all learned lessons with full details and what-worked content">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.SaveLesson"
-                class="dev.cachly.brain.SaveLessonAction"
-                text="Save Lesson to Brain"
-                description="Save a lesson or solution to your Cachly Brain">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="ctrl shift B"/>
-        </action>
-        <action id="Cachly.ConnectAiAssistant"
-                class="dev.cachly.brain.ConnectAiAssistantAction"
-                text="Connect JetBrains AI Assistant"
-                description="Add the cachly MCP server to JetBrains AI Assistant so its chat can recall and store lessons">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.SetupBrain"
-                class="dev.cachly.brain.SetupBrainAction"
-                text="Set Up AI Files"
-                description="Write .mcp.json, .junie/mcp/mcp.json, CLAUDE.md, AGENTS.md, copilot-instructions.md and the CLS git hook for this project">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Cachly.BrainDoctor"
-                class="dev.cachly.brain.BrainDoctorAction"
-                text="Run Brain Doctor"
-                description="Diagnose your Cachly Brain connection — checks API key, instance ID and connectivity">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
+            <action id="Cachly.ConnectBrain"
+                    class="dev.cachly.brain.ConnectBrainAction"
+                    text="Connect Brain"
+                    description="Get a Cachly Brain key — sign in in the browser, or link an existing one"/>
+            <action id="Cachly.LinkAccount"
+                    class="dev.cachly.brain.LinkAccountAction"
+                    text="Link Account"
+                    description="Move your test Brain into your cachly account — its lessons stay"/>
+            <action id="Cachly.ShowBrainHealth"
+                    class="dev.cachly.brain.ShowBrainHealthAction"
+                    text="Show Brain Health"
+                    description="Show Cachly Brain health overview with recall stats"/>
+            <action id="Cachly.ShowLessons"
+                    class="dev.cachly.brain.ShowLessonsAction"
+                    text="Show Lessons"
+                    description="Show all learned lessons with full details and what-worked content"/>
+            <action id="Cachly.SaveLesson"
+                    class="dev.cachly.brain.SaveLessonAction"
+                    text="Save Lesson to Brain"
+                    description="Save a lesson or selected code to your Cachly Brain">
+                <!-- Kein Standard-Kuerzel: ctrl shift B ist "Go to Type Declaration", ctrl alt shift L ist
+                     "Reformat File...". Wer eins will, legt es unter Settings > Keymap > Cachly Brain fest. -->
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            </action>
+            <action id="Cachly.ImportGitLessons"
+                    class="dev.cachly.brain.ImportGitLessonsAction"
+                    text="Import Lessons from Git History"
+                    description="Seed your Brain from bugfix and revert commits in this repository (no Node/npx required)"/>
+            <action id="Cachly.InviteTeammate"
+                    class="dev.cachly.brain.InviteTeammateAction"
+                    text="Invite Teammate (Copy 1-Command Join)"
+                    description="Copy the 1-command team join command for this Brain to the clipboard"/>
+            <action id="Cachly.AuditRuleFiles"
+                    class="dev.cachly.brain.AuditRuleFilesAction"
+                    text="Scan AI Rule Files (Offline)"
+                    description="Scan CLAUDE.md, .cursorrules, AGENTS.md and copilot-instructions.md locally with zero network calls"/>
+            <action id="Cachly.ConnectAiAssistant"
+                    class="dev.cachly.brain.ConnectAiAssistantAction"
+                    text="Connect JetBrains AI Assistant"
+                    description="Add the cachly MCP server to JetBrains AI Assistant so its chat can recall and store lessons"/>
+            <action id="Cachly.SetupBrain"
+                    class="dev.cachly.brain.SetupBrainAction"
+                    text="Set Up AI Files"
+                    description="Write .mcp.json, .junie/mcp/mcp.json, CLAUDE.md, AGENTS.md, copilot-instructions.md and the CLS git hook for this project"/>
+            <action id="Cachly.BrainDoctor"
+                    class="dev.cachly.brain.BrainDoctorAction"
+                    text="Run Brain Doctor"
+                    description="Diagnose your Cachly Brain connection — checks API key, instance ID and connectivity"/>
+        </group>
     </actions>
 </idea-plugin>

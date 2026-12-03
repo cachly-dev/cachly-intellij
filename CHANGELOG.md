@@ -2,6 +2,23 @@
 
 ---
 
+## [0.10.0] – 2026-12-03 — *"Your rule files, checked before you sign in"*
+
+### Added
+- **AI rule files are checked inside the IDE, without sign-in, without network and without Node.** An inspection marks leaked keys, hidden instructions in HTML comments, invisible Unicode characters, commands that send `.env` files away, `curl … | bash` installers, hook bypasses (`--no-verify`) and paths to files that no longer exist in `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `SKILL.md`, `copilot-instructions.md`, `.cursor/rules/*`, `.github/instructions/*` and `.windsurf/rules/*`.
+  - The rules are a Kotlin version of [`@cachly-dev/audit-rules`](https://www.npmjs.com/package/@cachly-dev/audit-rules) 0.2.0. A test compares every finding with what the package itself reports for the same 19 sample files, so the IDE shows the same rule numbers as `npx @cachly-dev/audit-rules` and the VS Code extension.
+  - Keys are never shown in plain text, only shortened. cachly keys (`cky_live_`, `cky_trial_`) are recognised as SEC-008.
+  - A line can be excluded with `<!-- audit-rules-ignore: INJ-006 -->` directly above it.
+  - Invisible characters can be removed with one quick fix.
+  - Off switch: *Settings → Editor → Inspections → Cachly Brain*. Action: *Tools → Cachly Brain → Scan AI Rule Files (Offline)*.
+- **"Cachly Brain" tool window** on the right: lessons for the open file, team lessons, the rule-file check of the open file, and buttons for the actions below.
+- **Import Lessons from Git History** reads your bugfix and revert commits with `git log`, without Node or `npx`.
+- **Invite Teammate** copies a one-line join command.
+- **Save Lesson to Brain** is now also in the editor's right-click menu. It has no default shortcut, because the free-looking keys are taken by IntelliJ (*Go to Type Declaration*, *Reformat File*). Assign one under *Settings → Keymap → Cachly Brain*.
+
+### Fixed
+- **No question without a screen.** When the IDE runs without a screen (headless, for example `inspect.bat` or Qodana, and the platform's test mode), the plugin no longer tries to show the question "what may it send?". In the test mode this threw an error at startup. Without an answer the plugin sends nothing.
+
 ## [0.9.18] – 2026-11-28 — *"Only say what is true"*
 
 ### Fixed

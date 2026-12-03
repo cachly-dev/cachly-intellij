@@ -155,7 +155,12 @@ object EinwilligungFrage {
      */
     fun beimStartFragen(project: Project, danach: (Project) -> Unit) {
         if (CachlySettings.getInstance().state.einwilligungBeantwortet) return
-        ApplicationManager.getApplication().invokeLater(
+        // Ohne Bildschirm (inspect.bat, Qodana, Plattform-Tests) antwortet niemand: nicht fragen, also auch
+        // nichts senden. showAndGet() wirft dort "The showAndGet() method is for modal dialogs only"
+        // (gesehen im ersten Plattform-Test, RuleAuditInspectionTest, 03.12.2026).
+        val app = ApplicationManager.getApplication()
+        if (app.isHeadlessEnvironment || app.isUnitTestMode) return
+        app.invokeLater(
             {
                 if (project.isDisposed) return@invokeLater
                 zeigen(project)
