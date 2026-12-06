@@ -125,6 +125,8 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                 private var imported = 0
                 private var candidatesCount = 0
                 private var noGit = false
+                private var abgelehnt = 0
+                private var abgelehntText: String? = null
 
                 override fun run(indicator: ProgressIndicator) {
                     val raw = NativeGitHistoryImport.readGitLog(repoDir)
@@ -135,8 +137,10 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                     val candidates = NativeGitHistoryImport.parseGitLog(raw, maxLessons = 15)
                     candidatesCount = candidates.size
                     for (c in candidates) {
-                        if (CachlyApiClient.saveLesson(c.topic, c.whatWorked)) {
-                            imported++
+                        when (val e = CachlyApiClient.saveLesson(c.topic, c.whatWorked)) {
+                            LektionErgebnis.Gespeichert -> imported++
+                            is LektionErgebnis.Abgelehnt -> { abgelehnt++; if (abgelehntText == null) abgelehntText = e.text }
+                            LektionErgebnis.NichtErreicht -> Unit
                         }
                     }
                 }
@@ -145,7 +149,8 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                     val msg = when {
                         noGit -> "No .git repository found in this project (or git CLI is not on PATH)."
                         candidatesCount == 0 -> "No bugfix/revert commits found in the last 80 commits."
-                        else -> "Imported $imported of $candidatesCount lessons from Git history into your EU Brain (no Node/npx needed)."
+                        else -> "Imported $imported of $candidatesCount lessons from Git history into your EU Brain (no Node/npx needed)." +
+                            (abgelehntText?.let { " $abgelehnt were refused by the server and not queued: $it" } ?: "")
                     }
                     val type = if (noGit) NotificationType.WARNING else NotificationType.INFORMATION
                     NotificationGroupManager.getInstance()

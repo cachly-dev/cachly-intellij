@@ -313,12 +313,16 @@ object CachlyApiClient {
         } catch (_: Exception) { null }
     }
 
-    fun saveLesson(topic: String, whatWorked: String): Boolean {
+    /**
+     * Sendet eine Lektion. Bei 409 (endgueltige Absage der API) wird NICHT in die Warteschlange gelegt;
+     * bei allem anderen schon. Die Meldung an den Nutzer machen die Aufrufer ([zeigeAbgelehnt]).
+     */
+    fun saveLesson(topic: String, whatWorked: String): LektionErgebnis {
         val settings = CachlySettings.getInstance().state
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) {
             // No credentials — queue offline for later sync
             OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
-            return false
+            return LektionErgebnis.NichtErreicht
         }
         val baseUrl = settings.apiUrl.trimEnd('/')
         val body = gson.toJson(mapOf(
@@ -327,23 +331,35 @@ object CachlyApiClient {
             "what_worked" to whatWorked,
             "source" to "intellij",
         ))
-        val ok = httpPost("$baseUrl/api/v1/instances/${settings.instanceId}/learn", settings.apiKey, body) != null
-        if (!ok) {
-            // API unreachable — save locally, will sync when Brain is reachable
-            OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
-        } else {
-            // Gleicher Name wie beim MCP-Server: Kohorte und Trichter zaehlen
-            // JetBrains-Nutzer sonst nie als aktiv (11.10.2026: 12 neue Konten
-            // ueber 0.8.3, 0 Ereignisse).
-            trackEvent("learn_from_attempts")
+        val (code, text) = httpMitStatus("POST", "$baseUrl/api/v1/instances/${settings.instanceId}/learn", settings.apiKey, body)
+        val ergebnis = LektionAbgelehnt.bewerte(code, text)
+        when (ergebnis) {
+            LektionErgebnis.NichtErreicht ->
+                // API unreachable — save locally, will sync when Brain is reachable
+                OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
+            LektionErgebnis.Gespeichert ->
+                // Gleicher Name wie beim MCP-Server: Kohorte und Trichter zaehlen
+                // JetBrains-Nutzer sonst nie als aktiv (11.10.2026: 12 neue Konten
+                // ueber 0.8.3, 0 Ereignisse).
+                trackEvent("learn_from_attempts")
+            is LektionErgebnis.Abgelehnt -> Unit
         }
-        return ok
+        return ergebnis
+    }
+
+    /** Zeigt den Absage-Text der API einmal als IDE-Benachrichtigung. */
+    fun zeigeAbgelehnt(text: String, project: com.intellij.openapi.project.Project? = null) {
+        com.intellij.notification.NotificationGroupManager.getInstance()
+            .getNotificationGroup("Cachly Brain Ambient")
+            ?.createNotification("Cachly Brain — lesson not saved", text, com.intellij.notification.NotificationType.WARNING)
+            ?.notify(project)
     }
 
     /**
      * Attempts to upload all locally-queued lessons to the Brain.
      * Called by the status bar widget on each successful refresh cycle.
      * Lessons that fail to upload are re-queued for the next cycle.
+     * Lessons the API refuses for good (409) are dropped, not re-queued; the user is told once per pass.
      */
     fun drainOfflineQueue() {
         val queue = OfflineLessonQueue.getInstance()
@@ -354,6 +370,7 @@ object CachlyApiClient {
         val baseUrl = settings.apiUrl.trimEnd('/')
         val pending = queue.drainSnapshot()
         val failed = mutableListOf<OfflineLessonQueue.PendingLesson>()
+        val abgelehnt = mutableListOf<String>()
         for (lesson in pending) {
             val body = gson.toJson(mapOf(
                 "topic" to lesson.topic,
@@ -361,10 +378,18 @@ object CachlyApiClient {
                 "what_worked" to lesson.whatWorked,
                 "source" to lesson.source,
             ))
-            val ok = httpPost("$baseUrl/api/v1/instances/${settings.instanceId}/learn", settings.apiKey, body) != null
-            if (!ok) failed.add(lesson)
+            val (code, text) = httpMitStatus("POST", "$baseUrl/api/v1/instances/${settings.instanceId}/learn", settings.apiKey, body)
+            when (val e = LektionAbgelehnt.bewerte(code, text)) {
+                LektionErgebnis.NichtErreicht -> failed.add(lesson)
+                is LektionErgebnis.Abgelehnt -> abgelehnt.add(e.text)
+                LektionErgebnis.Gespeichert -> Unit
+            }
         }
         if (failed.isNotEmpty()) queue.requeue(failed)
+        if (abgelehnt.isNotEmpty()) {
+            val mehr = if (abgelehnt.size > 1) " (${abgelehnt.size} queued lessons were dropped.)" else ""
+            zeigeAbgelehnt(abgelehnt.first() + mehr)
+        }
     }
 
     /**

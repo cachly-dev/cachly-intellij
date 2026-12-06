@@ -2,6 +2,11 @@
 
 ---
 
+## [0.10.1] – 2026-12-06 — *"A refusal is not retried"*
+
+### Fixed
+- **A lesson the server refuses for good is no longer queued.** Since the API change of 2026-12-05, `learn` answers HTTP 409 when another writer already stored a lesson under that topic or tries to change its outcome. The plugin treated every non-200 answer as "offline" and sent the lesson again at every sync, forever. Now a 409 is final: the lesson is not queued (and is dropped if it was already queued), and you see the server's sentence once. *Save Lesson to Brain* shows it in the dialog, the ambient hint and the queue sync show it as a notification, and *Import Lessons from Git History* counts the refused ones. Network errors and server errors are still queued as before.
+
 ## [0.10.0] – 2026-12-03 — *"Your rule files, checked before you sign in"*
 
 ### Added

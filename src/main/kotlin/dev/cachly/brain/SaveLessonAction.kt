@@ -40,12 +40,16 @@ class SaveLessonAction : AnAction() {
             val lesson = dialog.lessonArea.text.trim()
             if (topic.isNotEmpty() && lesson.isNotEmpty()) {
                 Thread {
-                    val ok = CachlyApiClient.saveLesson(topic, lesson)
+                    val ergebnis = CachlyApiClient.saveLesson(topic, lesson)
                     javax.swing.SwingUtilities.invokeLater {
-                        if (ok) {
-                            Messages.showInfoMessage(project, "Lesson saved to your Brain!", "Cachly Brain")
-                        } else {
-                            Messages.showErrorDialog(project, "Failed to save lesson. Check your API key and instance ID in Settings → Tools → Cachly Brain.", "Cachly Brain")
+                        when (ergebnis) {
+                            LektionErgebnis.Gespeichert ->
+                                Messages.showInfoMessage(project, "Lesson saved to your Brain!", "Cachly Brain")
+                            // 409: endgueltig, nichts wird wiederholt; der Text der API sagt warum.
+                            is LektionErgebnis.Abgelehnt ->
+                                Messages.showWarningDialog(project, ergebnis.text, "Cachly Brain — lesson not saved")
+                            LektionErgebnis.NichtErreicht ->
+                                Messages.showErrorDialog(project, "Failed to save lesson. Check your API key and instance ID in Settings → Tools → Cachly Brain.", "Cachly Brain")
                         }
                     }
                 }.start()

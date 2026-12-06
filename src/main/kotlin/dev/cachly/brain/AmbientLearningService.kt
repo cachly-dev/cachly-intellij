@@ -69,7 +69,10 @@ class AmbientLearningService(private val project: Project) {
                     val topic = dialog.topicField.text.trim()
                     val lesson = dialog.lessonArea.text.trim()
                     if (topic.isNotEmpty() && lesson.isNotEmpty()) {
-                        Thread { CachlyApiClient.saveLesson(topic, lesson) }.start()
+                        Thread {
+                            val ergebnis = CachlyApiClient.saveLesson(topic, lesson)
+                            if (ergebnis is LektionErgebnis.Abgelehnt) CachlyApiClient.zeigeAbgelehnt(ergebnis.text, project)
+                        }.start()
                     }
                 }
             }
