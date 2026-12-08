@@ -29,6 +29,7 @@ class ShowBrainHealthAction : AnAction("Show Brain Health") {
                 health = CachlyApiClient.fetchHealth()
             }
             override fun onSuccess() {
+                if (project.isDisposed) return
                 val dialog = BrainHealthDialog(project, health ?: BrainHealth())
                 dialog.show()
             }

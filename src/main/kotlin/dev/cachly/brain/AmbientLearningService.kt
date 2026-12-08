@@ -2,6 +2,8 @@ package dev.cachly.brain
 
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
@@ -10,7 +12,7 @@ import com.intellij.openapi.project.Project
 import java.util.concurrent.ConcurrentHashMap
 
 @Service(Service.Level.PROJECT)
-class AmbientLearningService(private val project: Project) {
+class AmbientLearningService(private val project: Project) : Disposable {
 
     private data class EditPattern(val text: String, var count: Int = 1, var lastSeen: Long = System.currentTimeMillis())
 
@@ -20,6 +22,7 @@ class AmbientLearningService(private val project: Project) {
     private val listener = object : DocumentListener {
         override fun documentChanged(event: DocumentEvent) {
             if (!CachlySettings.getInstance().state.ambientLearning) return
+            if (!funktionJetzt()) return
             val fragment = event.newFragment.toString().trim()
             if (fragment.length < 20 || fragment.length > 300) return
             trackEdit(fragment)
@@ -27,7 +30,12 @@ class AmbientLearningService(private val project: Project) {
     }
 
     fun install() {
-        EditorFactory.getInstance().eventMulticaster.addDocumentListener(listener, project)
+        EditorFactory.getInstance().eventMulticaster.addDocumentListener(listener, this)
+    }
+
+    override fun dispose() {
+        recentPatterns.clear()
+        notifiedPatterns.clear()
     }
 
     private fun trackEdit(text: String) {
@@ -50,6 +58,7 @@ class AmbientLearningService(private val project: Project) {
     }
 
     private fun suggestLesson(pattern: String) {
+        if (!funktionJetzt() || project.isDisposed) return
         val group = NotificationGroupManager.getInstance()
             .getNotificationGroup("Cachly Brain Ambient")
             ?: return
@@ -62,6 +71,8 @@ class AmbientLearningService(private val project: Project) {
             NotificationType.INFORMATION
         ).addAction(object : com.intellij.openapi.actionSystem.AnAction("Save Lesson") {
             override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                if (project.isDisposed) return
+                if (!EinwilligungFrage.fuerAktion(project)) return
                 val dialog = SaveLessonDialog(project).apply {
                     lessonArea.text = pattern
                 }
@@ -69,10 +80,12 @@ class AmbientLearningService(private val project: Project) {
                     val topic = dialog.topicField.text.trim()
                     val lesson = dialog.lessonArea.text.trim()
                     if (topic.isNotEmpty() && lesson.isNotEmpty()) {
-                        Thread {
+                        ApplicationManager.getApplication().executeOnPooledThread {
                             val ergebnis = CachlyApiClient.saveLesson(topic, lesson)
-                            if (ergebnis is LektionErgebnis.Abgelehnt) CachlyApiClient.zeigeAbgelehnt(ergebnis.text, project)
-                        }.start()
+                            if (ergebnis is LektionErgebnis.Abgelehnt && !project.isDisposed) {
+                                CachlyApiClient.zeigeAbgelehnt(ergebnis.text, project)
+                            }
+                        }
                     }
                 }
             }

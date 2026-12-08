@@ -3,6 +3,7 @@ package dev.cachly.brain
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
@@ -39,9 +40,10 @@ class SaveLessonAction : AnAction() {
             val topic = dialog.topicField.text.trim()
             val lesson = dialog.lessonArea.text.trim()
             if (topic.isNotEmpty() && lesson.isNotEmpty()) {
-                Thread {
+                ApplicationManager.getApplication().executeOnPooledThread {
                     val ergebnis = CachlyApiClient.saveLesson(topic, lesson)
                     javax.swing.SwingUtilities.invokeLater {
+                        if (project.isDisposed) return@invokeLater
                         when (ergebnis) {
                             LektionErgebnis.Gespeichert ->
                                 Messages.showInfoMessage(project, "Lesson saved to your Brain!", "Cachly Brain")
@@ -52,7 +54,7 @@ class SaveLessonAction : AnAction() {
                                 Messages.showErrorDialog(project, "Failed to save lesson. Check your API key and instance ID in Settings → Tools → Cachly Brain.", "Cachly Brain")
                         }
                     }
-                }.start()
+                }
             }
         }
     }

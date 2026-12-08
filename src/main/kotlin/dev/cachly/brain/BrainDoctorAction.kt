@@ -35,8 +35,13 @@ class BrainDoctorAction : AnAction() {
                     lines.add("${if (ok) "✓" else "✗"} $label${if (detail.isNotEmpty()) " — $detail" else ""}")
                 }
 
-                val baseUrl = s.apiUrl.trimEnd('/').ifBlank { "https://api.cachly.dev" }
-                check(baseUrl.startsWith("http"), "API URL", baseUrl)
+                val baseUrl = CachlyApiClient.apiBase()
+                val rawDisplay = s.apiUrl.trim().ifBlank { CachlyApiClient.DEFAULT_API_URL }
+                check(
+                    baseUrl != null,
+                    "API URL",
+                    baseUrl ?: "$rawDisplay (must use https://, or http://localhost for local dev)",
+                )
 
                 val keyPresent = s.apiKey.isNotBlank()
                 check(keyPresent, "API key present")
@@ -46,7 +51,7 @@ class BrainDoctorAction : AnAction() {
                 check(idPresent, "Instance ID present")
                 if (idPresent) check(uuidRegex.matches(s.instanceId), "Instance ID format", "expected a UUID")
 
-                if (keyPresent && idPresent) {
+                if (baseUrl != null && keyPresent && idPresent) {
                     val instStatus = httpStatus("$baseUrl/api/v1/instances/${s.instanceId}", s.apiKey)
                     when (instStatus) {
                         200 -> check(true, "Instance reachable")
@@ -75,6 +80,7 @@ class BrainDoctorAction : AnAction() {
                 }
                 val nurHinweise = allOk && hinweise.isNotEmpty()
                 javax.swing.SwingUtilities.invokeLater {
+                    if (project.isDisposed) return@invokeLater
                     if (allOk && !nurHinweise) Messages.showInfoMessage(project, lines.joinToString("\n"), header)
                     else if (nurHinweise) Messages.showWarningDialog(
                         project,
@@ -103,7 +109,7 @@ class BrainDoctorAction : AnAction() {
 
     /** Returns the HTTP status code, or -1 on a network-level error. */
     private fun httpStatus(url: String, apiKey: String): Int {
-        if (!funktionJetzt()) return -1
+        if (!funktionJetzt() || !CachlyApiClient.isAllowedUrl(url)) return -1
         return try {
             val conn = URI(url).toURL().openConnection() as HttpURLConnection
             conn.connectTimeout = 5000

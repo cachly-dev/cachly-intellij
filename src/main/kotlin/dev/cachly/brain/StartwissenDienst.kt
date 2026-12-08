@@ -50,12 +50,13 @@ object StartwissenDienst {
             Startwissen.Entscheidung.STARTEN -> Unit
         }
 
+        val baseUrl = CachlyApiClient.apiBase() ?: return
         val befehl = Startwissen.befehl(basis, SystemInfo.isWindows) ?: return
         val pb = ProcessBuilder(befehl)
             .directory(File(basis))
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-        pb.environment().putAll(Startwissen.umgebung(s.apiUrl.trimEnd('/'), s.apiKey, instanz))
+        pb.environment().putAll(Startwissen.umgebung(baseUrl, s.apiKey, instanz))
         val prozess = try {
             pb.start()
         } catch (_: Exception) {

@@ -36,7 +36,7 @@ import com.intellij.openapi.project.Project
 object CachlyOnboarding {
 
     internal const val GROUP = "Cachly Brain Ambient"
-    private const val DASHBOARD = "https://cachly.dev/dashboard"
+    private const val DASHBOARD = "https://cachly.dev/instances"
 
     /**
      * What the plugin does and how an AI assistant gets connected. Until 0.8.3
@@ -77,17 +77,19 @@ object CachlyOnboarding {
         if (!darfFunktion(state)) return
         if (!needsKey()) return
         if (state.onboardingDeclined) return
-        if (state.onboardingAttempts >= MAX_ATTEMPTS) {
-            offerManualSetup(project, "Cachly Brain is not connected yet.")
-            return
-        }
         ApplicationManager.getApplication().executeOnPooledThread {
             if (project.isDisposed) return@executeOnPooledThread
             // Zwischen Start und Thread kann die Einwilligung widerrufen worden sein.
             if (!darfFunktion(state)) return@executeOnPooledThread
-            state.onboardingAttempts += 1
-            if (tryInstantTrial(project)) return@executeOnPooledThread
-            // No trial and no key: offer the account path instead of going quiet.
+            // Cap only automatic instant-trial retries so a disabled /auth/instant-trial endpoint
+            // never locks the user out of 1-click Device Flow into manual key copy-paste.
+            // Only an explicit "Not now" click (onboardingDeclined) silences the Device Flow prompt.
+            if (state.onboardingAttempts < MAX_ATTEMPTS) {
+                state.onboardingAttempts += 1
+                if (tryInstantTrial(project)) return@executeOnPooledThread
+            }
+            if (project.isDisposed) return@executeOnPooledThread
+            // No trial and no key: offer the 1-click account path instead of going quiet.
             offerDeviceFlow(project)
         }
     }
@@ -266,15 +268,16 @@ object CachlyOnboarding {
      * needs the user to actually be at the keyboard.
      */
     private fun offerDeviceFlow(project: Project) {
+        if (project.isDisposed) return
         val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return
         group.createNotification(
             "Cachly Brain — not connected",
             "Connect your Brain so your assistant remembers this project between sessions.",
             NotificationType.INFORMATION,
         ).addAction(
-            NotificationAction.createSimple("Connect") { startDeviceFlow(project) },
+            NotificationAction.createSimpleExpiring("Connect") { startDeviceFlow(project) },
         ).addAction(
-            NotificationAction.createSimple("Not now") {
+            NotificationAction.createSimpleExpiring("Not now") {
                 CachlySettings.getInstance().state.onboardingDeclined = true
             },
         ).notify(project)
@@ -303,9 +306,10 @@ object CachlyOnboarding {
                 indicator.text = "Enter code ${device.userCode} at ${device.verificationUri}"
                 indicator.isIndeterminate = true
 
-                val stepMs = (if (device.interval > 0) device.interval else 5) * 1000L
+                var stepMs = (if (device.interval > 0) device.interval else 5) * 1000L
                 val deadline = System.currentTimeMillis() +
                     (if (device.expiresIn > 0) device.expiresIn else 600) * 1000L
+                var terminalError: String? = null
 
                 while (System.currentTimeMillis() < deadline) {
                     if (indicator.isCanceled || project.isDisposed) return
@@ -314,7 +318,7 @@ object CachlyOnboarding {
                     } catch (_: InterruptedException) {
                         return
                     }
-                    if (indicator.isCanceled) return
+                    if (indicator.isCanceled || project.isDisposed) return
                     val poll = CachlyApiClient.pollDeviceToken(device.deviceCode)
                     val token = poll?.accessToken
                     if (!token.isNullOrBlank()) {
@@ -332,11 +336,23 @@ object CachlyOnboarding {
                         firstContact(project, trial = false)
                         return
                     }
-                    // Terminal answers: stop instead of waiting out the deadline.
-                    if (poll?.error == "expired_token" || poll?.error == "access_denied") break
+                    if (poll?.error == "slow_down") {
+                        stepMs += 5_000L
+                        continue
+                    }
+                    // Terminal answers (400 expired_token, 403 access_denied): stop immediately.
+                    if (poll?.error == "expired_token" || poll?.error == "access_denied") {
+                        terminalError = poll.error
+                        break
+                    }
                     // "authorization_pending" and an unreadable answer both mean: keep waiting.
                 }
-                offerManualSetup(project, "The setup code expired before it was approved.")
+                if (project.isDisposed) return
+                val reason = when (terminalError) {
+                    "access_denied" -> "Sign-in was denied in the browser."
+                    else -> "The setup code expired before it was approved."
+                }
+                offerManualSetup(project, reason)
             }
         }.queue()
     }
@@ -395,7 +411,13 @@ object CachlyOnboarding {
 
                 indicator.text = "Moving your test Brain into your account"
                 val state = CachlySettings.getInstance().state
-                val apiBase = state.apiUrl.trimEnd('/').ifBlank { "https://api.cachly.dev" }
+                val apiBase = CachlyApiClient.apiBase()
+                if (apiBase == null) {
+                    if (!project.isDisposed) {
+                        notify(project, "API URL must use https:// (or http://localhost for local development). Nothing was changed.", NotificationType.WARNING)
+                    }
+                    return
+                }
                 when (val ausgang = TestBrainUebernahme.uebernimm(apiBase, token, testKey)) {
                     is TestBrainUebernahme.Ausgang.Fehlschlag ->
                         notify(project, TestBrainUebernahme.fehlerText(ausgang), NotificationType.WARNING)
@@ -421,7 +443,7 @@ object CachlyOnboarding {
                                 return
                             }
                         }
-                        CachlyApiClient.fetchHealth()?.let { CachlyStatusBarWidget.showEverywhere(it) }
+                        CachlyStatusBarWidget.showEverywhere(CachlyApiClient.fetchHealth())
                     }
                 }
             }

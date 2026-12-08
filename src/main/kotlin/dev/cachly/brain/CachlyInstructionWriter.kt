@@ -687,7 +687,11 @@ Never commit code that does not compile. Run `tsc --noEmit` / `go build ./...` b
     // ── Minimal JSONC-tolerant parser + JSON writer (object/array/string/number/bool/null) ──
 
     fun parseJsoncObject(text: String): MutableMap<String, Any?> {
-        val parsed = JsoncParser(stripComments(text)).parseValue()
+        val stripped = stripComments(text.trimStart('\uFEFF'))
+        if (stripped.isBlank()) return mutableMapOf()
+        val parser = JsoncParser(stripped)
+        val parsed = parser.parseValue()
+        parser.expectEnd()
         @Suppress("UNCHECKED_CAST")
         return (parsed as? MutableMap<String, Any?>) ?: mutableMapOf()
     }
@@ -726,28 +730,48 @@ Never commit code that does not compile. Run `tsc --noEmit` / `go build ./...` b
         var i = 0
         fun parseValue(): Any? {
             skipWs()
+            if (i >= s.length) throw IllegalArgumentException("Unexpected end of JSON input at index $i")
             return when (s[i]) {
                 '{' -> parseObject()
                 '[' -> parseArray()
                 '"' -> parseString()
                 't', 'f' -> parseBool()
-                'n' -> { i += 4; null }
-                else -> parseNumber()
+                'n' -> parseNull()
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected character '${s[i]}' at index $i")
             }
+        }
+        fun expectEnd() {
+            skipWs()
+            if (i < s.length) throw IllegalArgumentException("Unexpected trailing character '${s[i]}' at index $i")
         }
         private fun parseObject(): MutableMap<String, Any?> {
             val map = linkedMapOf<String, Any?>()
             i++ // {
             skipWs()
+            if (i >= s.length) throw IllegalArgumentException("Unterminated JSON object")
             if (s[i] == '}') { i++; return map }
             while (true) {
                 skipWs()
+                if (i >= s.length) throw IllegalArgumentException("Unterminated JSON object")
+                if (s[i] != '"') throw IllegalArgumentException("Expected string key at index $i")
                 val key = parseString()
-                skipWs(); i++ // :
+                skipWs()
+                if (i >= s.length || s[i] != ':') throw IllegalArgumentException("Expected ':' at index $i")
+                i++ // :
                 map[key] = parseValue()
                 skipWs()
-                if (s[i] == ',') { i++; skipWs(); if (s[i] == '}') { i++; break } }
-                else if (s[i] == '}') { i++; break }
+                if (i >= s.length) throw IllegalArgumentException("Unterminated JSON object")
+                when (s[i]) {
+                    ',' -> {
+                        i++
+                        skipWs()
+                        if (i >= s.length) throw IllegalArgumentException("Unterminated JSON object")
+                        if (s[i] == '}') { i++; break }
+                    }
+                    '}' -> { i++; break }
+                    else -> throw IllegalArgumentException("Expected ',' or '}' at index $i, found '${s[i]}'")
+                }
             }
             return map
         }
@@ -755,41 +779,83 @@ Never commit code that does not compile. Run `tsc --noEmit` / `go build ./...` b
             val list = mutableListOf<Any?>()
             i++ // [
             skipWs()
+            if (i >= s.length) throw IllegalArgumentException("Unterminated JSON array")
             if (s[i] == ']') { i++; return list }
             while (true) {
                 list.add(parseValue())
                 skipWs()
-                if (s[i] == ',') { i++; skipWs(); if (s[i] == ']') { i++; break } }
-                else if (s[i] == ']') { i++; break }
+                if (i >= s.length) throw IllegalArgumentException("Unterminated JSON array")
+                when (s[i]) {
+                    ',' -> {
+                        i++
+                        skipWs()
+                        if (i >= s.length) throw IllegalArgumentException("Unterminated JSON array")
+                        if (s[i] == ']') { i++; break }
+                    }
+                    ']' -> { i++; break }
+                    else -> throw IllegalArgumentException("Expected ',' or ']' at index $i, found '${s[i]}'")
+                }
             }
             return list
         }
         private fun parseString(): String {
             val sb = StringBuilder()
             i++ // opening "
-            while (s[i] != '"') {
+            while (i < s.length && s[i] != '"') {
                 if (s[i] == '\\') {
                     i++
+                    if (i >= s.length) throw IllegalArgumentException("Unterminated escape sequence in string")
                     when (s[i]) {
-                        'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r')
-                        '"' -> sb.append('"'); '\\' -> sb.append('\\'); '/' -> sb.append('/')
+                        'n' -> sb.append('\n')
+                        't' -> sb.append('\t')
+                        'r' -> sb.append('\r')
+                        'b' -> sb.append('\b')
+                        'f' -> sb.append('\u000C')
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        '/' -> sb.append('/')
+                        'u' -> {
+                            if (i + 4 >= s.length) throw IllegalArgumentException("Incomplete \\u escape at index $i")
+                            val hex = s.substring(i + 1, i + 5)
+                            val code = hex.toIntOrNull(16)
+                                ?: throw IllegalArgumentException("Invalid \\u escape '\\u$hex' at index $i")
+                            sb.append(code.toChar())
+                            i += 4
+                        }
                         else -> sb.append(s[i])
                     }
-                } else sb.append(s[i])
+                } else {
+                    sb.append(s[i])
+                }
                 i++
             }
+            if (i >= s.length || s[i] != '"') throw IllegalArgumentException("Unterminated JSON string")
             i++ // closing "
             return sb.toString()
         }
-        private fun parseBool(): Boolean {
-            return if (s[i] == 't') { i += 4; true } else { i += 5; false }
+        private fun parseBool(): Boolean = when {
+            s.startsWith("true", i) -> { i += 4; true }
+            s.startsWith("false", i) -> { i += 5; false }
+            else -> throw IllegalArgumentException("Invalid boolean literal at index $i")
+        }
+        private fun parseNull(): Any? {
+            if (s.startsWith("null", i)) {
+                i += 4
+                return null
+            }
+            throw IllegalArgumentException("Invalid literal at index $i")
         }
         private fun parseNumber(): Any {
             val start = i
             while (i < s.length && (s[i].isDigit() || s[i] in "-+.eE")) i++
             val str = s.substring(start, i)
-            return if (str.contains('.') || str.contains('e') || str.contains('E')) str.toDouble()
-            else str.toLongOrNull() ?: str.toDouble()
+            if (str.isEmpty()) throw IllegalArgumentException("Expected number at index $start")
+            return try {
+                if (str.contains('.') || str.contains('e') || str.contains('E')) str.toDouble()
+                else str.toLongOrNull() ?: str.toDouble()
+            } catch (_: NumberFormatException) {
+                throw IllegalArgumentException("Invalid number '$str' at index $start")
+            }
         }
         private fun skipWs() { while (i < s.length && s[i].isWhitespace()) i++ }
     }

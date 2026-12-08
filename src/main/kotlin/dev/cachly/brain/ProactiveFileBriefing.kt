@@ -48,10 +48,11 @@ object ProactiveFileBriefing {
     private var pending: TimerTask? = null
 
     fun install(project: Project) {
-        project.messageBus.connect().subscribe(
+        project.messageBus.connect(CachlyProjectDisposable.getInstance(project)).subscribe(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {
                 override fun fileOpened(source: FileEditorManager, file: VirtualFile) {
+                    if (project.isDisposed) return
                     if (!CachlySettings.getInstance().state.proactiveBriefing) return
                     // Der Pfad der Datei geht nur mit Einwilligung ans Netz (GROW-035).
                     if (!funktionJetzt()) return
@@ -74,6 +75,7 @@ object ProactiveFileBriefing {
 
     /** Runs on the debounce timer thread — network is fine here, EDT is not touched. */
     private fun brief(project: Project, file: VirtualFile) {
+        if (project.isDisposed) return
         val key = file.url
         if (!briefedFiles.add(key)) return
 

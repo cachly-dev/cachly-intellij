@@ -6,6 +6,7 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.Messages
 import javax.swing.*
 import java.awt.BorderLayout
 import java.awt.Dimension
@@ -29,13 +30,13 @@ class ShowLessonsAction : AnAction("Show Lessons") {
                 health = CachlyApiClient.fetchHealth()
             }
             override fun onSuccess() {
+                if (project.isDisposed) return
                 val h = health ?: BrainHealth()
                 if (h.topLessons.isEmpty()) {
-                    JOptionPane.showMessageDialog(
-                        null,
+                    Messages.showInfoMessage(
+                        project,
                         "No lessons yet. AI assistants store lessons via learn_from_attempts() after fixing bugs or completing tasks.",
                         "Cachly Brain — Lessons",
-                        JOptionPane.INFORMATION_MESSAGE,
                     )
                     return
                 }

@@ -43,7 +43,10 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
     private val statusLabel = JBLabel("Loading Cachly Brain…").apply {
         border = BorderFactory.createEmptyBorder(4, 10, 4, 10)
     }
-    private var lastHealth: BrainHealth? = null
+    private data class RuleAuditSnapshot(val filePath: String, val fileName: String, val findingCount: Int)
+
+    @Volatile private var lastHealth: BrainHealth? = null
+    @Volatile private var lastAudit: RuleAuditSnapshot? = null
 
     init {
         val toolbar = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4)).apply {
@@ -60,11 +63,11 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
         add(top, BorderLayout.NORTH)
         add(JBScrollPane(listPanel), BorderLayout.CENTER)
 
-        project.messageBus.connect(project).subscribe(
+        project.messageBus.connect(CachlyProjectDisposable.getInstance(project)).subscribe(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {
                 override fun selectionChanged(event: FileEditorManagerEvent) {
-                    SwingUtilities.invokeLater { renderPanel() }
+                    SwingUtilities.invokeLater { updatePanel() }
                 }
             },
         )
@@ -75,15 +78,23 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
     private fun refresh() {
         statusLabel.text = "Refreshing…"
         ApplicationManager.getApplication().executeOnPooledThread {
-            val health = if (funktionJetzt()) CachlyApiClient.fetchHealth() else null
-            lastHealth = health
-            SwingUtilities.invokeLater { renderPanel() }
+            var health: BrainHealth? = null
+            try {
+                health = if (funktionJetzt()) CachlyApiClient.fetchHealth() else null
+            } catch (_: Exception) {
+                health = null
+            } finally {
+                lastHealth = health
+                SwingUtilities.invokeLater {
+                    if (!project.isDisposed) updatePanel()
+                }
+            }
         }
     }
 
-    private fun renderPanel() {
-        listPanel.removeAll()
-
+    /** Re-renders UI immediately on EDT and triggers background offline rule audit if an AI rule file is open. */
+    private fun updatePanel() {
+        if (project.isDisposed) return
         val activeFile = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()
         val basePath = project.basePath
         val relPath = if (activeFile != null && basePath != null) {
@@ -92,18 +103,50 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
             activeFile?.name
         }
 
-        // 1. Offline AI Rule Audit check for active file (0 network, works even without login!)
+        renderUi(activeFile?.path, relPath)
+
         if (activeFile != null && RuleAuditScanner.isAiRuleFile(activeFile.path)) {
-            val text = runCatching { File(activeFile.path).readText(Charsets.UTF_8) }.getOrNull()
-            if (text != null) {
-                val findings = RuleAuditScanner.scan(text, basePath?.let { File(it) }, relPath ?: activeFile.name)
-                val msg = if (findings.isEmpty()) {
-                    "<html><b>🛡️ Offline Rule Audit (${activeFile.name}):</b> 0 issues found (0 network calls)</html>"
+            val activePath = activeFile.path
+            val activeName = activeFile.name
+            val targetRelPath = relPath ?: activeName
+            ApplicationManager.getApplication().executeOnPooledThread {
+                val text = runCatching { File(activePath).readText(Charsets.UTF_8) }.getOrNull()
+                val snapshot = if (text != null) {
+                    val findings = RuleAuditScanner.scan(text, basePath?.let { File(it) }, targetRelPath)
+                    RuleAuditSnapshot(activePath, activeName, findings.size)
                 } else {
-                    "<html><b style='color:#ef4444'>🛡️ Offline Rule Audit (${activeFile.name}):</b> ${findings.size} issue(s) found — inspect highlighted lines in editor.</html>"
+                    null
                 }
-                listPanel.add(JBLabel(msg).apply { border = BorderFactory.createEmptyBorder(0, 0, 8, 0) })
+                lastAudit = snapshot
+                SwingUtilities.invokeLater {
+                    if (project.isDisposed) return@invokeLater
+                    val currentFile = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()
+                    val currentBase = project.basePath
+                    val currentRel = if (currentFile != null && currentBase != null) {
+                        currentFile.path.removePrefix(currentBase).trimStart('/', '\\')
+                    } else {
+                        currentFile?.name
+                    }
+                    renderUi(currentFile?.path, currentRel)
+                }
             }
+        }
+    }
+
+    /** Pure EDT UI rendering — performs zero disk or network I/O. */
+    private fun renderUi(activePath: String?, relPath: String?) {
+        if (project.isDisposed) return
+        listPanel.removeAll()
+
+        // 1. Offline AI Rule Audit result for active file (computed off-EDT, 0 network calls)
+        val audit = lastAudit
+        if (audit != null && audit.filePath == activePath) {
+            val msg = if (audit.findingCount == 0) {
+                "<html><b>🛡️ Offline Rule Audit (${audit.fileName}):</b> 0 issues found (0 network calls)</html>"
+            } else {
+                "<html><b style='color:#ef4444'>🛡️ Offline Rule Audit (${audit.fileName}):</b> ${audit.findingCount} issue(s) found — inspect highlighted lines in editor.</html>"
+            }
+            listPanel.add(JBLabel(msg).apply { border = BorderFactory.createEmptyBorder(0, 0, 8, 0) })
         }
 
         val h = lastHealth

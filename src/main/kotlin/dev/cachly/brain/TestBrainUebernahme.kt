@@ -178,23 +178,26 @@ object TestBrainUebernahme {
         koepfe: Map<String, String>,
         rumpf: String?,
         fristMs: Int,
-    ): Antwort = try {
-        val conn = URI(url).toURL().openConnection() as HttpURLConnection
-        conn.requestMethod = methode
-        conn.connectTimeout = 10_000
-        conn.readTimeout = fristMs
-        conn.setRequestProperty("User-Agent", CachlyApiClient.USER_AGENT)
-        conn.setRequestProperty("Accept", "application/json")
-        koepfe.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-        if (rumpf != null) {
-            conn.doOutput = true
-            conn.outputStream.bufferedWriter().use { it.write(rumpf) }
+    ): Antwort {
+        if (!CachlyApiClient.isAllowedUrl(url)) return Antwort(-1, null)
+        return try {
+            val conn = URI(url).toURL().openConnection() as HttpURLConnection
+            conn.requestMethod = methode
+            conn.connectTimeout = 10_000
+            conn.readTimeout = fristMs
+            conn.setRequestProperty("User-Agent", CachlyApiClient.USER_AGENT)
+            conn.setRequestProperty("Accept", "application/json")
+            koepfe.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (rumpf != null) {
+                conn.doOutput = true
+                conn.outputStream.bufferedWriter().use { it.write(rumpf) }
+            }
+            val status = conn.responseCode
+            val strom = if (status in 200..299) conn.inputStream else conn.errorStream
+            Antwort(status, strom?.bufferedReader()?.use { it.readText() })
+        } catch (_: Exception) {
+            Antwort(-1, null)
         }
-        val status = conn.responseCode
-        val strom = if (status in 200..299) conn.inputStream else conn.errorStream
-        Antwort(status, strom?.bufferedReader()?.use { it.readText() })
-    } catch (_: Exception) {
-        Antwort(-1, null)
     }
 
     private fun formular(werte: Map<String, String>): String =
@@ -234,8 +237,14 @@ object TestBrainUebernahme {
             // The server would refuse it anyway; this way the reason is clear here.
             return Ausgang.Fehlschlag(403, "sign_in_required", "An API key is not a sign-in.")
         }
+        val validBase = CachlyApiClient.normalizeAndValidateApiUrl(apiBase)
+            ?: return Ausgang.Fehlschlag(
+                -1,
+                "insecure_url",
+                "API URL must use https:// (or http://localhost for local development).",
+            )
         val a = sende(
-            "${apiBase.trimEnd('/')}/auth/trial/claim", "POST",
+            "$validBase/auth/trial/claim", "POST",
             mapOf(
                 "Content-Type" to "application/json",
                 "Authorization" to "Bearer $anmeldeToken",
@@ -249,8 +258,9 @@ object TestBrainUebernahme {
 
     /** Does the NEW key reach the Brain? Only then does the text say "lessons kept". */
     fun brainImKonto(apiBase: String, neuerSchluessel: String, instanzId: String): Boolean {
+        val validBase = CachlyApiClient.normalizeAndValidateApiUrl(apiBase) ?: return false
         val a = sende(
-            "${apiBase.trimEnd('/')}/api/v1/instances/${URLEncoder.encode(instanzId, "UTF-8")}", "GET",
+            "$validBase/api/v1/instances/${URLEncoder.encode(instanzId, "UTF-8")}", "GET",
             mapOf("Authorization" to "Bearer $neuerSchluessel"),
             null,
             10_000,

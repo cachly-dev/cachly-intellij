@@ -59,6 +59,7 @@ class SetupBrainAction : AnAction() {
                     // see CachlyApiClient.ensureInstanceId.
                     if (!CachlyApiClient.ensureInstanceId()) {
                         javax.swing.SwingUtilities.invokeLater {
+                            if (project.isDisposed) return@invokeLater
                             Messages.showWarningDialog(
                                 project,
                                 "Your key is saved, but no Brain instance could be assigned to it.\n" +
@@ -68,7 +69,19 @@ class SetupBrainAction : AnAction() {
                         }
                         return
                     }
-                    val apiUrl = settings.apiUrl.trimEnd('/')
+                    val apiUrl = CachlyApiClient.apiBase()
+                    if (apiUrl == null) {
+                        javax.swing.SwingUtilities.invokeLater {
+                            if (project.isDisposed) return@invokeLater
+                            Messages.showWarningDialog(
+                                project,
+                                "API URL must use https:// (or http://localhost for local development).\n" +
+                                    "Update it in Settings → Tools → Cachly Brain.",
+                                "Cachly Brain — Invalid API URL",
+                            )
+                        }
+                        return
+                    }
                     var result = CachlyInstructionWriter.writeAll(basePath, apiUrl, settings.apiKey, settings.instanceId)
 
                     // Ein anderer Schluessel liegt im Heimordner: der Mensch entscheidet, welcher gelten soll.
@@ -77,6 +90,7 @@ class SetupBrainAction : AnAction() {
                     if (result.heim == HeimAblage.KONFLIKT) {
                         var wahl = Messages.NO
                         ApplicationManager.getApplication().invokeAndWait {
+                            if (project.isDisposed) return@invokeAndWait
                             wahl = Messages.showYesNoDialog(
                                 project,
                                 SchluesselWahl.FRAGE,
@@ -101,6 +115,7 @@ class SetupBrainAction : AnAction() {
                     LocalFileSystem.getInstance().refresh(true)
                     val schluesselText = SchluesselWahl.bericht(result, ersetzt)
                     javax.swing.SwingUtilities.invokeLater {
+                        if (project.isDisposed) return@invokeLater
                         val written = if (result.written.isEmpty()) "(none)" else result.written.joinToString("\n• ", "• ")
                         val skipped = if (result.skipped.isEmpty()) "" else
                             "\n\nAlready present / skipped:\n• " + result.skipped.joinToString("\n• ")

@@ -4,6 +4,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VfsUtil
 import java.io.File
 import java.util.Timer
@@ -33,10 +34,15 @@ object RegelwissenDienst {
 
     /** Lauscht auf Dateiwechsel. Der erste Anstoss kommt aus [ProactiveRecallStartup.verbinden]. */
     fun install(project: Project) {
-        project.messageBus.connect().subscribe(
+        val disposable = CachlyProjectDisposable.getInstance(project)
+        Disposer.register(disposable) {
+            wartend.remove(project)?.cancel()
+        }
+        project.messageBus.connect(disposable).subscribe(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {
                 override fun selectionChanged(event: FileEditorManagerEvent) {
+                    if (project.isDisposed) return
                     if (event.newFile?.isInLocalFileSystem == true) planen(project, NACH_WECHSEL_MS)
                 }
             },

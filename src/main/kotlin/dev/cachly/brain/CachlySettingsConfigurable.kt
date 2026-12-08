@@ -1,6 +1,7 @@
 package dev.cachly.brain
 
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.ui.HyperlinkLabel
 import javax.swing.*
@@ -97,6 +98,12 @@ class CachlySettingsConfigurable : Configurable {
 
     override fun apply() {
         val existing = CachlySettings.getInstance().state
+        val normalizedApiUrl = CachlyApiClient.normalizeAndValidateApiUrl(apiUrlField?.text)
+            ?: throw ConfigurationException(
+                "API URL must use https:// (or http://localhost / http://127.0.0.1 for local development).",
+                "Invalid API URL",
+            )
+        apiUrlField?.text = normalizedApiUrl
         val funktion = funktionBox?.isSelected ?: existing.funktionErlaubt
         val statistik = statistikBox?.isSelected ?: existing.statistikErlaubt
         val geaendert = funktion != existing.funktionErlaubt || statistik != existing.statistikErlaubt
@@ -110,7 +117,7 @@ class CachlySettingsConfigurable : Configurable {
             // Wer das Feld leert, will den Schluessel los sein — auch den Rueckfall in der Datei.
             apiKeyAlt = if (schluessel.isBlank()) "" else existing.apiKeyAlt,
             instanceId = instanceIdField?.text ?: "",
-            apiUrl = apiUrlField?.text ?: "https://api.cachly.dev",
+            apiUrl = normalizedApiUrl,
             refreshIntervalSec = (intervalField?.value as? Int) ?: 300,
             ambientLearning = ambientLearningBox?.isSelected ?: true,
             proactiveBriefing = proactiveBriefingBox?.isSelected ?: true,

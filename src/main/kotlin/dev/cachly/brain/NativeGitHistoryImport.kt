@@ -146,6 +146,7 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                 }
 
                 override fun onSuccess() {
+                    if (project.isDisposed) return
                     val msg = when {
                         noGit -> "No .git repository found in this project (or git CLI is not on PATH)."
                         candidatesCount == 0 -> "No bugfix/revert commits found in the last 80 commits."
@@ -155,8 +156,8 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                     val type = if (noGit) NotificationType.WARNING else NotificationType.INFORMATION
                     NotificationGroupManager.getInstance()
                         .getNotificationGroup("Cachly Brain Ambient")
-                        .createNotification("Cachly Brain", msg, type)
-                        .notify(project)
+                        ?.createNotification("Cachly Brain", msg, type)
+                        ?.notify(project)
                 }
             }.queue()
         }

@@ -2,6 +2,14 @@
 
 ---
 
+## [0.10.2] – 2026-12-08 — *"Onboarding, security & UI-thread hardening"*
+
+### Fixed
+- **1-click Device Flow onboarding is never locked out by missed notifications.** Automatic onboarding no longer burns its 3-attempt counter against disabled `/auth/instant-trial` and falls back to 1-click browser sign-in until explicitly declined; replaced dead `/dashboard` fallback URL with `/instances`.
+- **Device Flow polling stops immediately on `expired_token` (400) and `access_denied` (403).** Previously 4xx bodies were ignored and background polling continued until the 30-minute deadline.
+- **HTTPS enforcement & blank `apiUrl` safety.** All API and trial-claim calls now validate `https://` (allowing loopback `http://localhost` / `127.0.0.1` for local development) and fall back cleanly to `https://api.cachly.dev` when blank.
+- **Consent & stability hardening.** Refused consent never queues lessons in `OfflineLessonQueue`; `JsoncParser` handles empty/BOM/comment-only/malformed JSONC and `\uXXXX` escapes safely; `fetchHealth()` handles malformed proxy responses without freezing the Tool Window; file scans and rule audits run off the EDT with proper project `Disposable` cleanup.
+
 ## [0.10.1] – 2026-12-06 — *"A refusal is not retried"*
 
 ### Fixed

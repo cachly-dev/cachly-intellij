@@ -236,10 +236,21 @@ object AiAssistantAnbindung {
             return
         }
         ApplicationManager.getApplication().executeOnPooledThread {
+            if (project.isDisposed) return@executeOnPooledThread
             val s = CachlySettings.getInstance().state
+            val baseUrl = CachlyApiClient.apiBase()
+            if (baseUrl == null) {
+                val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return@executeOnPooledThread
+                group.createNotification(
+                    "Cachly Brain — invalid API URL",
+                    "API URL must use https:// (or http://localhost for local development).",
+                    NotificationType.WARNING,
+                ).notify(project)
+                return@executeOnPooledThread
+            }
             val heim = heim()
             val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim)
-            val eintrag = serverEintrag(s.apiUrl.trimEnd('/'), s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
+            val eintrag = serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
             val datei = globaleDatei(heim)
             val ergebnis = eintragen(datei, eintrag)
             // Sofort ins VFS, damit AI Assistant die Datei jetzt bemerkt und nicht erst beim naechsten Abgleich.
@@ -271,15 +282,30 @@ object AiAssistantAnbindung {
     }
 
     private fun kopierenUndOeffnen(project: Project) {
-        val s = CachlySettings.getInstance().state
-        val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim())
-        val eintrag = serverEintrag(s.apiUrl.trimEnd('/'), s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
-        CopyPasteManager.getInstance().setContents(StringSelection(einfuegeText(eintrag)))
-        s.aiAssistantKopiert = true
         ApplicationManager.getApplication().executeOnPooledThread {
+            if (project.isDisposed) return@executeOnPooledThread
+            val s = CachlySettings.getInstance().state
+            val baseUrl = CachlyApiClient.apiBase()
+            if (baseUrl == null) {
+                val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return@executeOnPooledThread
+                group.createNotification(
+                    "Cachly Brain — invalid API URL",
+                    "API URL must use https:// (or http://localhost for local development).",
+                    NotificationType.WARNING,
+                ).notify(project)
+                return@executeOnPooledThread
+            }
+            val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim())
+            val eintrag = serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
+            val text = einfuegeText(eintrag)
+            s.aiAssistantKopiert = true
             CachlyApiClient.trackEvent("jetbrains_ai_kopiert")
+            ApplicationManager.getApplication().invokeLater {
+                if (project.isDisposed) return@invokeLater
+                CopyPasteManager.getInstance().setContents(StringSelection(text))
+                ShowSettingsUtil.getInstance().showSettingsDialog(project, MCP_SEITE)
+            }
         }
-        oeffnen(project)
     }
 
     /** Oeffnet die MCP-Seite; fehlt sie, oeffnet sich der Einstellungsdialog ohne Auswahl. */

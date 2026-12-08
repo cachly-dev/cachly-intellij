@@ -221,6 +221,40 @@ object CachlyApiClient {
 
     private val gson = Gson()
 
+    const val DEFAULT_API_URL = "https://api.cachly.dev"
+
+    /**
+     * Normalizes an API base URL (trims whitespace, strips trailing slashes, defaults blank to
+     * [DEFAULT_API_URL]) and enforces HTTPS transport security.
+     *
+     * Plaintext `http://` is permitted ONLY for local loopback hosts (`localhost`, `127.0.0.1`,
+     * `::1`) used in local development and tests. Returns `null` for malformed URLs or remote
+     * `http://` URLs so credentials (`Authorization`, `X-Trial-Key`) are never sent in plaintext.
+     */
+    fun normalizeAndValidateApiUrl(raw: String?): String? {
+        val candidate = (raw ?: "").trim().trimEnd('/').ifBlank { DEFAULT_API_URL }
+        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        return when (scheme) {
+            "https" -> candidate
+            "http" -> if (isLoopbackHost(host)) candidate else null
+            else -> null
+        }
+    }
+
+    private fun isLoopbackHost(host: String): Boolean =
+        host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1"
+
+    /** Returns true when [url] uses HTTPS (or loopback HTTP for local development/tests). */
+    internal fun isAllowedUrl(url: String): Boolean = normalizeAndValidateApiUrl(url) != null
+
+    /**
+     * Configured API root without a trailing slash, falling back to [DEFAULT_API_URL] when blank.
+     * Returns `null` if the configured URL is malformed or uses plaintext `http://` to a remote host.
+     */
+    fun apiBase(): String? = normalizeAndValidateApiUrl(CachlySettings.getInstance().state.apiUrl)
+
     fun fetchHealth(): BrainHealth {
         val settings = CachlySettings.getInstance().state
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) {
@@ -229,7 +263,7 @@ object CachlyApiClient {
         // Ohne Einwilligung kein Aufruf — auch dieser erste nicht (GROW-035).
         if (!darfFunktion(settings)) return BrainHealth(status = "not_configured")
 
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return applyColdStartGuard(BrainHealth(status = "unreachable"))
         val id = settings.instanceId
 
         // 1. Fetch instance info
@@ -239,11 +273,16 @@ object CachlyApiClient {
         // und kein Schnappschuss: er zeigte sonst Zahlen eines Brains, das es nicht gibt.
         if (instCode == 404) return BrainHealth(status = "not_found")
         if (instJson == null) return applyColdStartGuard(BrainHealth(status = "unreachable"))
-        val inst = gson.fromJson(instJson, InstanceResponse::class.java)
+        val inst = runCatching { gson.fromJson(instJson, InstanceResponse::class.java) }.getOrNull()
+            ?: return applyColdStartGuard(BrainHealth(status = "unreachable"))
 
         // 2. Fetch memory stats
         val memJson = httpGet("$baseUrl/api/v1/instances/$id/memory", settings.apiKey)
-        val mem = if (memJson != null) gson.fromJson(memJson, MemoryResponse::class.java) else MemoryResponse()
+        val mem = if (memJson != null) {
+            runCatching { gson.fromJson(memJson, MemoryResponse::class.java) }.getOrNull() ?: MemoryResponse()
+        } else {
+            MemoryResponse()
+        }
 
         val totalRecalls = if (mem.totalRecallCount > 0) mem.totalRecallCount.toInt()
             else mem.topLessons.sumOf { it.recallCount }
@@ -307,7 +346,8 @@ object CachlyApiClient {
 
     /** Fetches tenant-level ROI aggregates. Returns null on any error (best-effort). */
     fun fetchInsights(baseUrl: String, apiKey: String): InsightsResponse? {
-        val json = httpGet("$baseUrl/api/v1/insights", apiKey) ?: return null
+        val validBase = normalizeAndValidateApiUrl(baseUrl) ?: return null
+        val json = httpGet("$validBase/api/v1/insights", apiKey) ?: return null
         return try {
             gson.fromJson(json, InsightsResponse::class.java)
         } catch (_: Exception) { null }
@@ -319,12 +359,14 @@ object CachlyApiClient {
      */
     fun saveLesson(topic: String, whatWorked: String): LektionErgebnis {
         val settings = CachlySettings.getInstance().state
+        // Ohne Einwilligung darf weder gesendet noch still fuer spaeter eingereiht werden (GROW-035).
+        if (!darfFunktion(settings)) return LektionErgebnis.NichtErreicht
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) {
             // No credentials — queue offline for later sync
             OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
             return LektionErgebnis.NichtErreicht
         }
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return LektionErgebnis.NichtErreicht
         val body = gson.toJson(mapOf(
             "topic" to topic,
             "outcome" to "success",
@@ -336,7 +378,7 @@ object CachlyApiClient {
         when (ergebnis) {
             LektionErgebnis.NichtErreicht ->
                 // API unreachable — save locally, will sync when Brain is reachable
-                OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
+                if (darfFunktion(settings)) OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
             LektionErgebnis.Gespeichert ->
                 // Gleicher Name wie beim MCP-Server: Kohorte und Trichter zaehlen
                 // JetBrains-Nutzer sonst nie als aktiv (11.10.2026: 12 neue Konten
@@ -367,7 +409,7 @@ object CachlyApiClient {
         val settings = CachlySettings.getInstance().state
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) return
         if (!darfFunktion(settings)) return
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return
         val pending = queue.drainSnapshot()
         val failed = mutableListOf<OfflineLessonQueue.PendingLesson>()
         val abgelehnt = mutableListOf<String>()
@@ -402,7 +444,7 @@ object CachlyApiClient {
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) return null
         // Der Pfad der Datei verlaesst die IDE nur mit Einwilligung (GROW-035).
         if (!darfFunktion(settings)) return null
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return null
         val body = gson.toJson(mapOf("event_type" to "file_open", "context" to relPath))
         val json = httpPost(
             "$baseUrl/api/v1/instances/${settings.instanceId}/briefing",
@@ -424,7 +466,7 @@ object CachlyApiClient {
         if (settings.apiKey.isBlank() || settings.instanceId.isBlank()) return null
         // Die Pfade verlassen die IDE nur mit Einwilligung (GROW-035).
         if (!darfFunktion(settings)) return null
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return null
         val body = gson.toJson(mapOf("dateien" to dateien))
         val json = httpPost(
             "$baseUrl/api/v1/instances/${settings.instanceId}/regelwissen",
@@ -444,7 +486,7 @@ object CachlyApiClient {
         val settings = CachlySettings.getInstance().state
         // Die Statistik ist eine eigene Frage, standardmaessig AUS (GROW-035).
         if (!darfStatistik(settings)) return
-        val baseUrl = settings.apiUrl.trimEnd('/')
+        val baseUrl = apiBase() ?: return
         val body = gson.toJson(mapOf(
             "event" to event,
             "editor" to "intellij",
@@ -470,7 +512,7 @@ object CachlyApiClient {
     }
 
     private fun httpGet(url: String, apiKey: String): String? {
-        if (!funktionJetzt()) return null
+        if (!funktionJetzt() || !isAllowedUrl(url)) return null
         return try {
             val conn = URI(url).toURL().openConnection() as HttpURLConnection
             conn.connectTimeout = 5000
@@ -499,11 +541,34 @@ object CachlyApiClient {
      * throw into IDE startup.
      */
     fun requestInstantTrial(): InstantTrialResponse? {
-        val raw = httpPostAnon("${apiBase()}/auth/instant-trial", "{}") ?: return null
+        val base = apiBase() ?: return null
+        val raw = httpPostAnon("$base/auth/instant-trial", "{}") ?: return null
         return try {
-            val parsed = Gson().fromJson(raw, InstantTrialResponse::class.java)
+            val parsed = gson.fromJson(raw, InstantTrialResponse::class.java)
             if (parsed?.apiKey.isNullOrBlank()) null else parsed
         } catch (_: Exception) { null }
+    }
+
+    /**
+     * Anonymous POST that returns HTTP status and response body for both 2xx and 4xx/5xx
+     * (reading `errorStream` when status >= 400, matching `TestBrainUebernahme.sende`).
+     */
+    private fun httpPostAnonMitStatus(url: String, body: String): Pair<Int, String?> {
+        if (!funktionJetzt() || !isAllowedUrl(url)) return -1 to null
+        return try {
+            val conn = URI(url).toURL().openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.outputStream.bufferedWriter().use { it.write(body) }
+            val code = conn.responseCode
+            val strom = if (code < 400) conn.inputStream else conn.errorStream
+            code to strom?.bufferedReader()?.use { it.readText() }
+        } catch (_: Exception) { -1 to null }
     }
 
     /**
@@ -515,32 +580,16 @@ object CachlyApiClient {
      * checking only for 200 would have made this silently useless.
      */
     private fun httpPostAnon(url: String, body: String): String? {
-        if (!funktionJetzt()) return null
-        return try {
-            val conn = URI(url).toURL().openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            conn.outputStream.bufferedWriter().use { it.write(body) }
-            if (conn.responseCode in 200..201) {
-                conn.inputStream.bufferedReader().readText()
-            } else null
-        } catch (_: Exception) { null }
+        val (code, text) = httpPostAnonMitStatus(url, body)
+        return if (code in 200..201) text else null
     }
-
-    /** Configured API root without a trailing slash, falling back to production. */
-    private fun apiBase(): String =
-        CachlySettings.getInstance().state.apiUrl.trimEnd('/').ifBlank { "https://api.cachly.dev" }
 
     /** Starts the device flow. Returns null if the endpoint is unreachable. */
     fun requestDeviceCode(): DeviceCodeResponse? {
-        val raw = httpPostAnon("${apiBase()}/auth/device", "{}") ?: return null
+        val base = apiBase() ?: return null
+        val raw = httpPostAnon("$base/auth/device", "{}") ?: return null
         return try {
-            val parsed = Gson().fromJson(raw, DeviceCodeResponse::class.java)
+            val parsed = gson.fromJson(raw, DeviceCodeResponse::class.java)
             if (parsed?.deviceCode.isNullOrBlank() || parsed?.userCode.isNullOrBlank()) null else parsed
         } catch (_: Exception) { null }
     }
@@ -548,14 +597,21 @@ object CachlyApiClient {
     /**
      * Asks once whether the user has approved the device code yet.
      *
-     * Returns null when the answer could not be read at all (network glitch) —
+     * Reads both 200..201 and 4xx error bodies (e.g. HTTP 400 `{"error":"expired_token"}`
+     * or HTTP 403 `{"error":"access_denied"}`) so terminal errors break polling immediately
+     * instead of polling until the deadline.
+     *
+     * Returns null when the answer could not be read at all (network glitch or 5xx) —
      * the caller keeps waiting. A parsed answer with error="authorization_pending"
      * is a normal "not yet", NOT a failure.
      */
     fun pollDeviceToken(deviceCode: String): DeviceTokenResponse? {
-        val body = Gson().toJson(mapOf("device_code" to deviceCode))
-        val raw = httpPostAnon("${apiBase()}/auth/device/token", body) ?: return null
-        return try { Gson().fromJson(raw, DeviceTokenResponse::class.java) } catch (_: Exception) { null }
+        val base = apiBase() ?: return null
+        val body = gson.toJson(mapOf("device_code" to deviceCode))
+        val (code, raw) = httpPostAnonMitStatus("$base/auth/device/token", body)
+        if (code !in 200..201 && code !in 400..499) return null
+        val text = raw?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { gson.fromJson(text, DeviceTokenResponse::class.java) }.getOrNull()
     }
 
     /**
@@ -578,8 +634,9 @@ object CachlyApiClient {
         val settings = CachlySettings.getInstance().state
         if (settings.instanceId.isNotBlank()) return true
         if (settings.apiKey.isBlank()) return false
+        val base = apiBase() ?: return false
         val raw = httpPostAccepting(
-            "${apiBase()}/api/v1/instances/auto",
+            "$base/api/v1/instances/auto",
             settings.apiKey,
             "{}",
         ) ?: return false
@@ -610,8 +667,10 @@ object CachlyApiClient {
     }
 
     /** HTTP-Status von GET /instances/<id>; -1 = Netzfehler oder keine Einwilligung. */
-    fun instanzStatus(instanceId: String): Int =
-        httpGetMitStatus("${apiBase()}/api/v1/instances/$instanceId", CachlySettings.getInstance().state.apiKey).first
+    fun instanzStatus(instanceId: String): Int {
+        val base = apiBase() ?: return -1
+        return httpGetMitStatus("$base/api/v1/instances/$instanceId", CachlySettings.getInstance().state.apiKey).first
+    }
 
     /** Antwort von GET /instances/<id> fuer [InstanzVerlust]: [status] (-1 = Netz) und, bei 404, das Feld `grund`. */
     data class InstanzAbfrage(val status: Int, val grund: String?)
@@ -621,7 +680,8 @@ object CachlyApiClient {
      * wenn der Abraeumer das Brain DIESES Kontos geloescht hat ("leer_abgeraeumt"); sonst fehlt das Feld.
      */
     fun instanzAbfrage(instanceId: String): InstanzAbfrage {
-        val (code, text) = httpMitStatus("GET", "${apiBase()}/api/v1/instances/$instanceId",
+        val base = apiBase() ?: return InstanzAbfrage(-1, null)
+        val (code, text) = httpMitStatus("GET", "$base/api/v1/instances/$instanceId",
             CachlySettings.getInstance().state.apiKey, null)
         return InstanzAbfrage(code, if (code == 404) grundAusAntwort(text) else null)
     }
@@ -641,7 +701,8 @@ object CachlyApiClient {
     }
 
     fun requestAutoInstance(): AutoErgebnis {
-        val (code, text) = httpMitStatus("POST", "${apiBase()}/api/v1/instances/auto",
+        val base = apiBase() ?: return AutoErgebnis.Fehler(-1, null)
+        val (code, text) = httpMitStatus("POST", "$base/api/v1/instances/auto",
             CachlySettings.getInstance().state.apiKey, "{}")
         if (code in 200..201 && text != null) {
             val id = parseAutoInstanceId(text)
@@ -659,7 +720,7 @@ object CachlyApiClient {
 
     /** Status und Text (auch bei Fehlerstatus). -1 = Netzfehler oder keine Einwilligung. */
     private fun httpMitStatus(method: String, url: String, apiKey: String, body: String?): Pair<Int, String?> {
-        if (!funktionJetzt()) return -1 to null
+        if (!funktionJetzt() || !isAllowedUrl(url)) return -1 to null
         return try {
             val conn = URI(url).toURL().openConnection() as HttpURLConnection
             conn.requestMethod = method
@@ -693,7 +754,7 @@ object CachlyApiClient {
         body: String,
         okCodes: IntRange = 200..201,
     ): String? {
-        if (!funktionJetzt()) return null
+        if (!funktionJetzt() || !isAllowedUrl(url)) return null
         return try {
             val conn = URI(url).toURL().openConnection() as HttpURLConnection
             conn.requestMethod = "POST"

@@ -53,6 +53,7 @@ class CachlyStatusBarWidget(private val project: Project) :
     }
 
     private fun refresh() {
+        if (project.isDisposed) return
         // Nichts senden ohne Einwilligung (GROW-035). Das Widget bleibt sichtbar
         // und sagt, warum es nichts zeigt; ein Klick darauf stellt die Frage bzw.
         // zeigt, wo man es einschaltet.
@@ -72,6 +73,7 @@ class CachlyStatusBarWidget(private val project: Project) :
             if (health.status == "not_found") InstanzVerlust.pruefeUndMelde(null, bekannterStatus = 404)
         } catch (_: Exception) {
             SwingUtilities.invokeLater {
+                if (project.isDisposed) return@invokeLater
                 currentText = "🧠 Brain: error"
                 statusBar?.updateWidget(ID())
             }
@@ -81,6 +83,7 @@ class CachlyStatusBarWidget(private val project: Project) :
     private fun zeigeAus() {
         val text = "🧠 Cachly: off"
         SwingUtilities.invokeLater {
+            if (project.isDisposed) return@invokeLater
             if (currentText != text) {
                 currentText = text
                 statusBar?.updateWidget(ID())
@@ -89,6 +92,7 @@ class CachlyStatusBarWidget(private val project: Project) :
     }
 
     private fun render(health: BrainHealth) {
+        if (project.isDisposed) return
         try {
             // Brain is reachable — attempt to flush any offline-queued lessons
             if (health.status != "unreachable" && health.status != "not_configured" && health.status != "not_found") {
@@ -99,9 +103,10 @@ class CachlyStatusBarWidget(private val project: Project) :
                 "not_configured" -> "🧠 Cachly: not configured"
                 "unreachable" -> "🧠 Brain: offline"
                 "not_found" -> "🧠 Brain: not found"
-                else -> buildStatusText(health, settings)
+                else -> buildStatusText(health)
             }
             SwingUtilities.invokeLater {
+                if (project.isDisposed) return@invokeLater
                 currentText = text
                 statusBar?.updateWidget(ID())
                 if (!settings.quietMode && !settings.firstHitShown && health.lessons > 0) {
@@ -111,13 +116,14 @@ class CachlyStatusBarWidget(private val project: Project) :
             }
         } catch (_: Exception) {
             SwingUtilities.invokeLater {
+                if (project.isDisposed) return@invokeLater
                 currentText = "🧠 Brain: error"
                 statusBar?.updateWidget(ID())
             }
         }
     }
 
-    private fun buildStatusText(health: BrainHealth, settings: CachlySettings.State): String {
+    private fun buildStatusText(health: BrainHealth): String {
         val base = "🧠 Brain: ${health.lessons}"
         // ⟳ = showing the last known counts while reconnecting (cold-start guard).
         val snap = if (health.showingSnapshot) " ⟳" else ""

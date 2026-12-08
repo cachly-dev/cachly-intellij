@@ -62,7 +62,10 @@ class OfflineLessonQueue : PersistentStateComponent<OfflineLessonQueue.State> {
     }
 
     companion object {
+        /** Nur fuer Tests: ersetzt den Dienst der IDE. */
+        internal var testInstanz: OfflineLessonQueue? = null
+
         fun getInstance(): OfflineLessonQueue =
-            ApplicationManager.getApplication().getService(OfflineLessonQueue::class.java)
+            testInstanz ?: ApplicationManager.getApplication().getService(OfflineLessonQueue::class.java)
     }
 }

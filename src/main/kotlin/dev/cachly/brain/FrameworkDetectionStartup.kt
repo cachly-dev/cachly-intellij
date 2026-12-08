@@ -12,6 +12,7 @@ class FrameworkDetectionStartup : ProjectActivity {
 
     override suspend fun execute(project: Project) {
         AmbientLearningService.getInstance(project).install()
+        if (!funktionJetzt() || project.isDisposed) return
 
         val projectPath = project.basePath ?: return
         val fs = LocalFileSystem.getInstance()
@@ -20,18 +21,22 @@ class FrameworkDetectionStartup : ProjectActivity {
 
         val packageJson = fs.findFileByPath("$projectPath/package.json")
         if (packageJson != null) {
-            val content = String(packageJson.contentsToByteArray())
-            if ("\"next\"" in content) frameworks.add("Next.js")
-            else if ("\"react\"" in content) frameworks.add("React")
-            else if ("\"vue\"" in content) frameworks.add("Vue")
-            else frameworks.add("Node.js")
+            val content = runCatching { String(packageJson.contentsToByteArray(), Charsets.UTF_8) }.getOrNull()
+            if (content != null) {
+                if ("\"next\"" in content) frameworks.add("Next.js")
+                else if ("\"react\"" in content) frameworks.add("React")
+                else if ("\"vue\"" in content) frameworks.add("Vue")
+                else frameworks.add("Node.js")
+            }
         }
 
         val goMod = fs.findFileByPath("$projectPath/go.mod")
         if (goMod != null) {
-            val content = String(goMod.contentsToByteArray())
-            val module = content.lines().firstOrNull { it.startsWith("module ") }?.removePrefix("module ")?.trim()
-            frameworks.add("Go${if (module != null) " ($module)" else ""}")
+            val content = runCatching { String(goMod.contentsToByteArray(), Charsets.UTF_8) }.getOrNull()
+            if (content != null) {
+                val module = content.lines().firstOrNull { it.startsWith("module ") }?.removePrefix("module ")?.trim()
+                frameworks.add("Go${if (module != null) " ($module)" else ""}")
+            }
         }
 
         val requirements = fs.findFileByPath("$projectPath/requirements.txt")
@@ -42,7 +47,7 @@ class FrameworkDetectionStartup : ProjectActivity {
             ?: fs.findFileByPath("$projectPath/build.gradle.kts")
         if (buildGradle != null) frameworks.add("JVM/Gradle")
 
-        if (frameworks.isEmpty()) return
+        if (frameworks.isEmpty() || project.isDisposed || !funktionJetzt()) return
 
         val group = NotificationGroupManager.getInstance()
             .getNotificationGroup("Cachly Brain Ambient")
