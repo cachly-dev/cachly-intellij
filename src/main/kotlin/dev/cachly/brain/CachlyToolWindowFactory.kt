@@ -43,10 +43,13 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
     private val statusLabel = JBLabel("Loading Cachly Brain…").apply {
         border = BorderFactory.createEmptyBorder(4, 10, 4, 10)
     }
+    /** Streifen mit den 1-Klick-Schritten (NaechsterSchritt); leer, wenn nichts offen ist. */
+    private val bannerPanel = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS) }
     private data class RuleAuditSnapshot(val filePath: String, val fileName: String, val findingCount: Int)
 
     @Volatile private var lastHealth: BrainHealth? = null
     @Volatile private var lastAudit: RuleAuditSnapshot? = null
+    @Volatile private var lastAngebot: NaechsterSchritt.Angebot? = null
 
     init {
         val toolbar = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4)).apply {
@@ -58,6 +61,7 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
 
         val top = JPanel(BorderLayout()).apply {
             add(toolbar, BorderLayout.NORTH)
+            add(bannerPanel, BorderLayout.CENTER)
             add(statusLabel, BorderLayout.SOUTH)
         }
         add(top, BorderLayout.NORTH)
@@ -67,7 +71,10 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {
                 override fun selectionChanged(event: FileEditorManagerEvent) {
-                    SwingUtilities.invokeLater { updatePanel() }
+                    SwingUtilities.invokeLater {
+                        updatePanel()
+                        angebotNeu()
+                    }
                 }
             },
         )
@@ -85,12 +92,75 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
                 health = null
             } finally {
                 lastHealth = health
+                lastAngebot = liesAngebot()
                 SwingUtilities.invokeLater {
-                    if (!project.isDisposed) updatePanel()
+                    if (!project.isDisposed) {
+                        updatePanel()
+                        renderBanner()
+                    }
                 }
             }
         }
     }
+
+    /** Ein Fehler beim Lesen der Lage darf die Seitenleiste nicht anhalten. */
+    private fun liesAngebot(): NaechsterSchritt.Angebot? =
+        runCatching { NaechsterSchritt.angebot(AiAssistantAnbindung.lageJetzt()) }.getOrNull()
+
+    /** Nach Dateiwechsel oder Klick: Lage im Hintergrund neu lesen, dann zeichnen. */
+    private fun angebotNeu() {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            lastAngebot = liesAngebot()
+            SwingUtilities.invokeLater { if (!project.isDisposed) renderBanner() }
+        }
+    }
+
+    /** Pure EDT rendering, wie [renderUi]. */
+    private fun renderBanner() {
+        bannerPanel.removeAll()
+        val angebot = lastAngebot
+        angebot?.ki?.let { ki ->
+            bannerPanel.add(
+                bannerZeile(
+                    if (ki.art == NaechsterSchritt.Art.NUR_KOPIEREN) "Use this Brain in your AI tool."
+                    else "AI Assistant does not see your Brain yet.",
+                    ki.beschriftung,
+                    { AiAssistantAnbindung.ausfuehren(project, ki.art) { angebotNeu() } },
+                    { CachlySettings.getInstance().state.aiAssistantHinweisAus = true },
+                ),
+            )
+        }
+        if (angebot?.konto == true) {
+            val lektionen = lastHealth?.lessons ?: 0
+            bannerPanel.add(
+                bannerZeile(
+                    if (lektionen > 0) "Save your trial Brain ($lektionen lessons learned)." else "Save your trial Brain.",
+                    "Save Brain to free account",
+                    { CachlyOnboarding.linkAccount(project) },
+                    { CachlySettings.getInstance().state.kontoBannerAus = true },
+                ),
+            )
+        }
+        bannerPanel.revalidate()
+        bannerPanel.repaint()
+    }
+
+    /** Untereinander, nicht nebeneinander: die Seitenleiste ist schmal, sonst verschwinden die Knoepfe am Rand. */
+    private fun bannerZeile(text: String, knopf: String, aktion: () -> Unit, wegklicken: () -> Unit) =
+        JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            border = BorderFactory.createEmptyBorder(6, 10, 6, 10)
+            add(JBLabel(htmlText("<body style='width:190px'>${escHtml(text)}</body>")))
+            add(JButton(knopf).apply { addActionListener { aktion() } })
+            add(
+                JButton("Not now").apply {
+                    addActionListener {
+                        wegklicken()
+                        angebotNeu()
+                    }
+                },
+            )
+        }
 
     /** Re-renders UI immediately on EDT and triggers background offline rule audit if an AI rule file is open. */
     private fun updatePanel() {

@@ -48,6 +48,10 @@ class CachlySettings : PersistentStateComponent<CachlySettings.State> {
         var aiAssistantHinweisAus: Boolean = false,
         /** Vor IDE 2025.3: Die Einstellung wurde einmal kopiert — danach nicht mehr nachfragen. */
         var aiAssistantKopiert: Boolean = false,
+        /** Ohne AI Assistant: die MCP-Einstellung wurde fuer ein anderes KI-Werkzeug kopiert. */
+        var mcpKopiert: Boolean = false,
+        /** "Not now" am Streifen "Save your trial Brain" in der Seitenleiste. */
+        var kontoBannerAus: Boolean = false,
         /**
          * "Not helpful" suppressions for per-file briefings, keyed
          * "relPath::topic" -> epoch millis. Capped at 300 (oldest evicted).

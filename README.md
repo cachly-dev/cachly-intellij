@@ -1,9 +1,9 @@
 # 🧠 Your AI Brain, Visible Inside IntelliJ
 
 > **Explain it once. Every AI knows it.**  
-> The bug you fixed. Why you chose Postgres. The deploy step that always breaks — and everything your teammates learned. cachly keeps your project's rules, decisions and fixes, so they stay when someone leaves the team and every AI tool reads them. Claude and ChatGPT remember your preferences; cachly keeps what your project has learned.
+> The bug you fixed. Why you chose Postgres. The deploy step that always breaks, and everything your teammates learned. cachly keeps your project's rules, decisions and fixes, so they stay when someone leaves the team and every AI tool reads them. Claude and ChatGPT remember your preferences; cachly keeps what your project has learned.
 >
-> **This plugin puts that knowledge right inside your JetBrains IDE** — a native right-rail **Cachly Brain** tool window, JetBrains AI Assistant & Junie MCP setup, pure-Kotlin Git history import (no Node/npx required), and a built-in **offline AI rule security inspector** (zero login, zero network) for `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and `SKILL.md`.
+> **This plugin puts that knowledge right inside your JetBrains IDE**: a native right-rail **Cachly Brain** tool window, JetBrains AI Assistant & Junie MCP setup, pure-Kotlin Git history import (no Node/npx required), and a built-in **offline AI rule security inspector** (zero login, zero network) for `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and `SKILL.md`.
 >
 > **Free forever for solo projects.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail (Free plan: 1 person, 1 Brain, 500 recalls/month, no credit card). Paid Team (€15/seat) and Business (€29/seat, SSO) plans start with a 7-day trial. Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
@@ -50,18 +50,20 @@
 
 You've set up the cachly MCP server. Your AI assistant is now learning and remembering. But how do you know it's working? How many lessons has it stored? Which lessons has it reused?
 
-**This plugin makes your AI's brain visible.** Status bar widget, health dialog, lessons table — inside any JetBrains IDE.
+**This plugin makes your AI's brain visible.** Status bar widget, health dialog and lessons table inside any JetBrains IDE.
 
 ---
 
 ## Features
 
-- **Cachly Brain Tool Window** — Right-rail panel showing lessons matching your open file, team lessons, offline rule-audit status, and 1-click actions (*Import Git*, *Scan Rules*, *Invite Team*)
-- **Offline AI Rule Security Inspector *(0 network, no login)*** — Native editor inspection highlighting leaked secrets (redacted), prompt injections, invisible Unicode / BiDi characters, `--no-verify` bypasses and dead paths in `CLAUDE.md`, `.cursorrules`, `AGENTS.md`, `SKILL.md`, and `copilot-instructions.md`
-- **JetBrains AI Assistant & Junie MCP Connect** — Connects your Brain to JetBrains AI Assistant, Junie, Claude Code, Cursor and Copilot
-- **Native Git History Import (no Node/npx required)** — Seeds an empty Brain directly from your repo's bugfix & revert commits using native `git log`
-- **Right-click Save Selection** — Highlight any fix or rule in the editor → *Save Lesson to Brain* (no default shortcut, so none of IntelliJ's own is taken; assign one under Settings → Keymap)
-- **Status bar widget & Brain Doctor** — Live lesson count, recall stats, and 1-click connection diagnostics across IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider and more
+- **Cachly Brain Tool Window:** Right-rail panel showing lessons matching your open file, team lessons, offline rule-audit status, and 1-click actions (*Import Git*, *Scan Rules*, *Invite Team*)
+- **Offline AI Rule Security Inspector *(0 network, no login)*:** Native editor inspection highlighting leaked secrets (redacted), prompt injections, invisible Unicode / BiDi characters, `--no-verify` bypasses and dead paths in `CLAUDE.md`, `.cursorrules`, `AGENTS.md`, `SKILL.md`, and `copilot-instructions.md`
+- **JetBrains AI Assistant & Junie MCP Connect:** Connects your Brain to JetBrains AI Assistant and Junie
+- **One click after the first start:** **Connect AI Assistant** (or **Copy MCP config**) and **Save Brain to free account** sit in the notification and in the Cachly Brain tool window
+- **One memory for every AI tool:** the same Brain also serves Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode over MCP (`npx -y @cachly-dev/mcp-server@latest autopilot`). A lesson saved in one tool is recalled by the others
+- **Native Git History Import (no Node/npx required):** Seeds an empty Brain directly from your repo's bugfix & revert commits using native `git log`
+- **Right-click Save Selection:** Highlight any fix or rule in the editor → *Save Lesson to Brain* (no default shortcut, so none of IntelliJ's own is taken; assign one under Settings → Keymap)
+- **Status bar widget & Brain Doctor:** Live lesson count, recall stats, and 1-click connection diagnostics across IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider and more
 
 ---
 
@@ -138,7 +140,7 @@ cd sdk/intellij
 ./gradlew buildPlugin
 # Ergebnis: build/distributions/cachly-brain-<version>.zip
 # Die Version kommt aus build.gradle.kts. Hier stand bis zum 17.08.2026 eine
-# feste 0.2.0, waehrend das Plugin bei 0.7.2 war — eine Zahl an zwei Orten
+# feste 0.2.0, waehrend das Plugin bei 0.7.2 war: eine Zahl an zwei Orten
 # gepflegt laeuft immer auseinander, und eine veraltete liest sich wie ein
 # verlassenes Projekt.
 ```
@@ -147,14 +149,14 @@ cd sdk/intellij
 
 ## Links
 
-- [cachly.dev](https://cachly.dev) — Dashboard & free signup
-- [Privacy policy](https://cachly.dev/legal/datenschutz) — what is sent, where it goes
-- [JetBrains guide](https://cachly.dev/docs/jetbrains) — what the plugin does, and how Claude Code, Junie or AI Assistant get the Brain
-- [AI Brain docs](https://cachly.dev/docs/ai-memory) — MCP server setup
-- [MCP Server npm](https://www.npmjs.com/package/@cachly-dev/mcp-server) — The brain backend
-- [VS Code Extension](https://marketplace.visualstudio.com/items?itemName=cachly-dev.cachly-brain) — same brain, same trial, for VS Code
-- [Blog](https://cachly.dev/blog) — how we build this, including the mistakes
+- [cachly.dev](https://cachly.dev): Dashboard & free signup
+- [Privacy policy](https://cachly.dev/legal/datenschutz): what is sent, where it goes
+- [JetBrains guide](https://cachly.dev/docs/jetbrains): what the plugin does, and how Claude Code, Junie or AI Assistant get the Brain
+- [AI Brain docs](https://cachly.dev/docs/ai-memory): MCP server setup
+- [MCP Server npm](https://www.npmjs.com/package/@cachly-dev/mcp-server): The brain backend
+- [VS Code Extension](https://marketplace.visualstudio.com/items?itemName=cachly-dev.cachly-brain): same brain, same trial, for VS Code
+- [Blog](https://cachly.dev/blog): how we build this, including the mistakes
 
 ## License
 
-[Elastic License 2.0](LICENSE) — same terms as the rest of the cachly repository.
+[Elastic License 2.0](LICENSE): same terms as the rest of the cachly repository.

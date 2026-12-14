@@ -2,6 +2,14 @@
 
 ---
 
+## [Unreleased]
+
+### Added
+- **One click after the first start.** The notification after the instant trial starts with **Connect AI Assistant** (or **Copy MCP config** where AI Assistant is missing or older than 2025.3) and **Save Brain to free account**.
+- **The same two steps stay in the Cachly Brain tool window** until they are done or you click "Not now". The first-hit notification of a trial Brain also offers to save it.
+
+---
+
 ## [0.10.2] – 2026-12-08 — *"Onboarding, security & UI-thread hardening"*
 
 ### Fixed

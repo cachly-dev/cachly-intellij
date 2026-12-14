@@ -154,6 +154,45 @@ object AiAssistantAnbindung {
     }.getOrDefault(false)
 
     /**
+     * Das Angebot steht in einer anderen Meldung (nach dem Sofort-Test): keine
+     * zweite hinterher, und gezaehlt wird es wie das eigene Angebot.
+     */
+    fun inMeldungAngeboten() {
+        angeboten = true
+        ApplicationManager.getApplication().executeOnPooledThread {
+            CachlyApiClient.trackEvent("jetbrains_ai_angeboten")
+        }
+    }
+
+    /** Liest die Lage fuer [NaechsterSchritt]; fasst Dateien an, also nicht auf dem EDT rufen. */
+    internal fun lageJetzt(): NaechsterSchritt.Lage {
+        val s = CachlySettings.getInstance().state
+        val aktiv = aiAssistantAktiv()
+        val datei = aktiv && liestGlobaleDatei()
+        return NaechsterSchritt.Lage(
+            apiKey = s.apiKey,
+            instanceId = s.instanceId,
+            aiAssistantAktiv = aktiv,
+            liestGlobaleDatei = liestGlobaleDatei(),
+            eingetragen = datei && hatCachly(globaleDatei()),
+            aiAssistantKopiert = s.aiAssistantKopiert,
+            mcpKopiert = s.mcpKopiert,
+            quietMode = s.quietMode,
+            kiHinweisAus = s.aiAssistantHinweisAus,
+            kontoBannerAus = s.kontoBannerAus,
+        )
+    }
+
+    /** Der eine Klick aus Meldung oder Seitenleiste. [danach] laeuft auf dem EDT. */
+    internal fun ausfuehren(project: Project, art: NaechsterSchritt.Art, danach: () -> Unit = {}) {
+        when (art) {
+            NaechsterSchritt.Art.VERBINDEN -> verbinden(project, danach)
+            NaechsterSchritt.Art.KOPIEREN_UND_OEFFNEN -> kopierenUndOeffnen(project, oeffnen = true, danach = danach)
+            NaechsterSchritt.Art.NUR_KOPIEREN -> kopierenUndOeffnen(project, oeffnen = false, danach = danach)
+        }
+    }
+
+    /**
      * Bietet die Anbindung an, wenn ein verbundenes Brain und ein aktiver
      * AI Assistant da sind und cachly dort noch fehlt. Hoechstens einmal je
      * IDE-Sitzung; "Don't show again" und der leise Modus schalten es ab.
@@ -170,22 +209,19 @@ object AiAssistantAnbindung {
             return
         }
         if (angeboten) return
-        angeboten = true
-        ApplicationManager.getApplication().executeOnPooledThread {
-            CachlyApiClient.trackEvent("jetbrains_ai_angeboten")
-        }
+        inMeldungAngeboten()
 
         val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return
         val n = if (liestGlobaleDatei()) {
             group.createNotification(
-                "Cachly Brain — connect JetBrains AI Assistant",
+                "Cachly Brain: connect JetBrains AI Assistant",
                 "AI Assistant does not see your Brain yet. One click adds cachly to its MCP servers; " +
                     "you then tick cachly on the MCP settings page.",
                 NotificationType.INFORMATION,
             ).addAction(NotificationAction.createSimpleExpiring("Connect AI Assistant") { verbinden(project) })
         } else {
             group.createNotification(
-                "Cachly Brain — connect JetBrains AI Assistant",
+                "Cachly Brain: connect JetBrains AI Assistant",
                 "AI Assistant does not see your Brain yet. Copy the server config, then in the MCP settings " +
                     "click Add, paste it, and press OK and Apply.",
                 NotificationType.INFORMATION,
@@ -230,9 +266,9 @@ object AiAssistantAnbindung {
     }
 
     /** Vom Hinweis und von Tools → Connect JetBrains AI Assistant. */
-    fun verbinden(project: Project) {
+    fun verbinden(project: Project, danach: () -> Unit = {}) {
         if (!liestGlobaleDatei()) {
-            kopierenUndOeffnen(project)
+            kopierenUndOeffnen(project, danach = danach)
             return
         }
         ApplicationManager.getApplication().executeOnPooledThread {
@@ -242,7 +278,7 @@ object AiAssistantAnbindung {
             if (baseUrl == null) {
                 val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return@executeOnPooledThread
                 group.createNotification(
-                    "Cachly Brain — invalid API URL",
+                    "Cachly Brain: invalid API URL",
                     "API URL must use https:// (or http://localhost for local development).",
                     NotificationType.WARNING,
                 ).notify(project)
@@ -255,7 +291,10 @@ object AiAssistantAnbindung {
             val ergebnis = eintragen(datei, eintrag)
             // Sofort ins VFS, damit AI Assistant die Datei jetzt bemerkt und nicht erst beim naechsten Abgleich.
             LocalFileSystem.getInstance().refreshAndFindFileByIoFile(datei)
-            CachlyApiClient.trackEvent(if (ergebnis == null) "jetbrains_ai_eintrag_fehler" else "jetbrains_ai_eingetragen")
+            // Zwei Aufrufe mit festem Namen: api/internal/model/mcp_event_klassen_test.go findet nur solche.
+            if (ergebnis == null) CachlyApiClient.trackEvent("jetbrains_ai_eintrag_fehler")
+            else CachlyApiClient.trackEvent("jetbrains_ai_eingetragen")
+            ApplicationManager.getApplication().invokeLater { if (!project.isDisposed) danach() }
             // Projektregel: ohne sie weiss der Chat nicht, dass er zu Beginn smart_recall rufen soll.
             // Ein Fehler hier bricht die MCP-Anbindung nicht ab, er wird nur gemeldet.
             val regel = project.basePath?.let {
@@ -266,7 +305,7 @@ object AiAssistantAnbindung {
             val regelHinweis = regelHinweis(regel)
             if (ergebnis == null) {
                 group.createNotification(
-                    "Cachly Brain — could not write ${datei.path}",
+                    "Cachly Brain: could not write ${datei.path}",
                     "Add the server by hand instead: copy the config, then Add, paste, OK and Apply.",
                     NotificationType.WARNING,
                 ).addAction(NotificationAction.createSimpleExpiring("Copy config and open settings") {
@@ -275,13 +314,14 @@ object AiAssistantAnbindung {
                 return@executeOnPooledThread
             }
             val text = hinweisText(datei.path, ergebnis) + regelHinweis
-            group.createNotification("Cachly Brain — AI Assistant", text, NotificationType.INFORMATION)
+            group.createNotification("Cachly Brain: AI Assistant", text, NotificationType.INFORMATION)
                 .addAction(NotificationAction.createSimpleExpiring("Open MCP settings") { oeffnen(project) })
                 .notify(project)
         }
     }
 
-    private fun kopierenUndOeffnen(project: Project) {
+    /** [oeffnen] = false: kein AI Assistant da, die Einstellung geht nur in die Zwischenablage. */
+    private fun kopierenUndOeffnen(project: Project, oeffnen: Boolean = true, danach: () -> Unit = {}) {
         ApplicationManager.getApplication().executeOnPooledThread {
             if (project.isDisposed) return@executeOnPooledThread
             val s = CachlySettings.getInstance().state
@@ -289,7 +329,7 @@ object AiAssistantAnbindung {
             if (baseUrl == null) {
                 val group = NotificationGroupManager.getInstance().getNotificationGroup(GROUP) ?: return@executeOnPooledThread
                 group.createNotification(
-                    "Cachly Brain — invalid API URL",
+                    "Cachly Brain: invalid API URL",
                     "API URL must use https:// (or http://localhost for local development).",
                     NotificationType.WARNING,
                 ).notify(project)
@@ -298,12 +338,21 @@ object AiAssistantAnbindung {
             val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim())
             val eintrag = serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
             val text = einfuegeText(eintrag)
-            s.aiAssistantKopiert = true
+            if (oeffnen) s.aiAssistantKopiert = true else s.mcpKopiert = true
             CachlyApiClient.trackEvent("jetbrains_ai_kopiert")
             ApplicationManager.getApplication().invokeLater {
                 if (project.isDisposed) return@invokeLater
                 CopyPasteManager.getInstance().setContents(StringSelection(text))
-                ShowSettingsUtil.getInstance().showSettingsDialog(project, MCP_SEITE)
+                if (oeffnen) {
+                    ShowSettingsUtil.getInstance().showSettingsDialog(project, MCP_SEITE)
+                } else {
+                    NotificationGroupManager.getInstance().getNotificationGroup(GROUP)?.createNotification(
+                        "Cachly Brain: MCP config copied",
+                        "Paste it into the MCP settings of your AI tool. Its chat can then use this Brain.",
+                        NotificationType.INFORMATION,
+                    )?.notify(project)
+                }
+                danach()
             }
         }
     }

@@ -220,25 +220,38 @@ object CachlyOnboarding {
         val einrichten = NotificationAction.createSimpleExpiring(SET_UP_AI_FILES) {
             SetupBrainAction.einrichten(project)
         }
+        val anleitung = NotificationAction.createSimple("How to connect your AI") { BrowserUtil.browse(GUIDE) }
         val notification = if (trial) {
-            group.createNotification(
-                "Cachly Brain — trial brain connected",
+            // Die beiden 1-Klick-Schritte stehen vorn: KI koppeln, Brain sichern.
+            val lage = AiAssistantAnbindung.lageJetzt()
+            val ki = NaechsterSchritt.angebot(lage).ki
+            val n = group.createNotification(
+                "Cachly Brain: trial brain connected",
                 "Your Brain answers: $lessons so far. $AI_FILES_HINT " +
                     "Link an account to keep the data beyond the trial.",
                 NotificationType.INFORMATION,
-            ).addAction(einrichten).addAction(
-                NotificationAction.createSimple("How to connect your AI") { BrowserUtil.browse(GUIDE) },
-            ).addAction(
-                NotificationAction.createSimple("Link account") { linkAccount(project) },
             )
+            for (knopf in NaechsterSchritt.meldungsKnoepfe(lage)) {
+                when (knopf) {
+                    NaechsterSchritt.Knopf.KI -> ki?.let { aktion ->
+                        n.addAction(NotificationAction.createSimple(aktion.beschriftung) {
+                            AiAssistantAnbindung.ausfuehren(project, aktion.art)
+                        })
+                    }
+                    NaechsterSchritt.Knopf.KONTO ->
+                        n.addAction(NotificationAction.createSimple("Save Brain to free account") { linkAccount(project) })
+                    NaechsterSchritt.Knopf.DATEIEN -> n.addAction(einrichten)
+                    NaechsterSchritt.Knopf.ANLEITUNG -> n.addAction(anleitung)
+                }
+            }
+            if (ki != null && lage.aiAssistantAktiv) AiAssistantAnbindung.inMeldungAngeboten()
+            n
         } else {
             group.createNotification(
-                "Cachly Brain — connected",
+                "Cachly Brain: connected",
                 "Your Brain answers: $lessons. $AI_FILES_HINT",
                 NotificationType.INFORMATION,
-            ).addAction(einrichten).addAction(
-                NotificationAction.createSimple("How to connect your AI") { BrowserUtil.browse(GUIDE) },
-            )
+            ).addAction(einrichten).addAction(anleitung)
         }
         notification.notify(project)
     }

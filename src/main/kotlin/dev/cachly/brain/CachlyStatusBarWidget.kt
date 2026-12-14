@@ -137,11 +137,17 @@ class CachlyStatusBarWidget(private val project: Project) :
             val group = com.intellij.notification.NotificationGroupManager.getInstance()
                 .getNotificationGroup("Cachly Brain Ambient")
                 ?: return
-            group.createNotification(
+            val n = group.createNotification(
                 "Cachly Brain is working!",
                 "Your Brain has $lessons lessons loaded. AI assistants connected to this Brain will have instant context.",
                 com.intellij.notification.NotificationType.INFORMATION
-            ).notify(project)
+            )
+            if (TestBrainUebernahme.istTestSchluessel(CachlySettings.getInstance().state.apiKey)) {
+                n.addAction(com.intellij.notification.NotificationAction.createSimpleExpiring("Save Brain to free account") {
+                    CachlyOnboarding.linkAccount(project)
+                })
+            }
+            n.notify(project)
         } catch (_: Exception) {}
     }
 
