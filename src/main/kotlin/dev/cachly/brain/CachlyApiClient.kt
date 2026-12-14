@@ -153,6 +153,8 @@ data class BrainHealth(
     val showingSnapshot: Boolean = false,
     /** Ein Satz vom Server — siehe MemoryResponse.notice. Leer = nichts anliegend. */
     val notice: String? = null,
+    /** Gesetzt bei status "setup_needed": warum die API den Zugang ablehnt. */
+    val abweisung: Abweisung? = null,
 ) {
     companion object {
         /** Average tokens saved per recall — reuses known solution instead of re-researching. */
@@ -267,7 +269,16 @@ object CachlyApiClient {
         val id = settings.instanceId
 
         // 1. Fetch instance info
-        val (instCode, instJson) = httpGetMitStatus("$baseUrl/api/v1/instances/$id", settings.apiKey)
+        val (instCode, instText) = httpMitStatus("GET", "$baseUrl/api/v1/instances/$id", settings.apiKey, null)
+        // Abgelehnt ist nicht offline: der Grund steht in der Antwort.
+        Abweisungen.lese(instCode, instText)?.let {
+            return BrainHealth(
+                status = "setup_needed",
+                abweisung = it,
+                pendingLessons = OfflineLessonQueue.getInstance().pendingCount(),
+            )
+        }
+        val instJson = instText.takeIf { instCode == 200 }
         // 404 mit angenommenem Schluessel: die Instanz gibt es nicht mehr (der Sofort-Test-
         // Abraeumer loescht leere, unbenutzte Test-Brains nach 14 Tagen). Kein Netzfehler,
         // und kein Schnappschuss: er zeigte sonst Zahlen eines Brains, das es nicht gibt.
@@ -376,8 +387,8 @@ object CachlyApiClient {
         val (code, text) = httpMitStatus("POST", "$baseUrl/api/v1/instances/${settings.instanceId}/learn", settings.apiKey, body)
         val ergebnis = LektionAbgelehnt.bewerte(code, text)
         when (ergebnis) {
-            LektionErgebnis.NichtErreicht ->
-                // API unreachable — save locally, will sync when Brain is reachable
+            LektionErgebnis.NichtErreicht, is LektionErgebnis.Zurueckgewiesen ->
+                // API unreachable or access rejected — keep it locally, it syncs once saving works again
                 if (darfFunktion(settings)) OfflineLessonQueue.getInstance().enqueue(topic, whatWorked)
             LektionErgebnis.Gespeichert ->
                 // Gleicher Name wie beim MCP-Server: Kohorte und Trichter zaehlen
@@ -413,7 +424,7 @@ object CachlyApiClient {
         val pending = queue.drainSnapshot()
         val failed = mutableListOf<OfflineLessonQueue.PendingLesson>()
         val abgelehnt = mutableListOf<String>()
-        for (lesson in pending) {
+        for ((nr, lesson) in pending.withIndex()) {
             val body = gson.toJson(mapOf(
                 "topic" to lesson.topic,
                 "outcome" to "success",
@@ -425,6 +436,12 @@ object CachlyApiClient {
                 LektionErgebnis.NichtErreicht -> failed.add(lesson)
                 is LektionErgebnis.Abgelehnt -> abgelehnt.add(e.text)
                 LektionErgebnis.Gespeichert -> Unit
+                is LektionErgebnis.Zurueckgewiesen -> Unit
+            }
+            // Zugang abgelehnt: die uebrigen nicht ebenfalls abschicken, keine geht verloren.
+            if (LektionAbgelehnt.bewerte(code, text) is LektionErgebnis.Zurueckgewiesen) {
+                failed.addAll(pending.subList(nr, pending.size))
+                break
             }
         }
         if (failed.isNotEmpty()) queue.requeue(failed)

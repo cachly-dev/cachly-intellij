@@ -195,7 +195,7 @@ object CachlyOnboarding {
 
             val reached = health != null &&
                 health.status != "unreachable" && health.status != "not_configured" &&
-                health.status != "not_found"
+                health.status != "not_found" && health.status != "setup_needed"
             if (reached) {
                 announceConnected(project, health!!, trial)
                 AiAssistantAnbindung.anbieten(project)
@@ -203,7 +203,7 @@ object CachlyOnboarding {
                 // Ein frischer Test ist leer: Git-Geschichte einlesen, danach die Regeldatei fuellen.
                 StartwissenDienst.anstossen(project)
             } else {
-                announceNotReached(project, if (health?.status == "not_found") "this Brain no longer exists" else if (hasInstance) "the Brain did not answer" else "no Brain instance was assigned")
+                announceNotReached(project, if (health?.abweisung != null) "cachly did not accept it (${health.abweisung.kurz})" else if (health?.status == "not_found") "this Brain no longer exists" else if (hasInstance) "the Brain did not answer" else "no Brain instance was assigned")
             }
         } catch (_: Exception) {
             // Onboarding must never throw into a pooled thread's caller.

@@ -60,10 +60,30 @@ You've set up the cachly MCP server. Your AI assistant is now learning and remem
 - **Offline AI Rule Security Inspector *(0 network, no login)*:** Native editor inspection highlighting leaked secrets (redacted), prompt injections, invisible Unicode / BiDi characters, `--no-verify` bypasses and dead paths in `CLAUDE.md`, `.cursorrules`, `AGENTS.md`, `SKILL.md`, and `copilot-instructions.md`
 - **JetBrains AI Assistant & Junie MCP Connect:** Connects your Brain to JetBrains AI Assistant and Junie
 - **One click after the first start:** **Connect AI Assistant** (or **Copy MCP config**) and **Save Brain to free account** sit in the notification and in the Cachly Brain tool window
-- **One memory for every AI tool:** the same Brain also serves Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode over MCP (`npx -y @cachly-dev/mcp-server@latest autopilot`). A lesson saved in one tool is recalled by the others
+- **One memory for every AI tool:** the same Brain also serves Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build, OpenCode and Hermes Agent over MCP (`npx -y @cachly-dev/mcp-server@latest autopilot`). A lesson saved in one tool is recalled by the others
 - **Native Git History Import (no Node/npx required):** Seeds an empty Brain directly from your repo's bugfix & revert commits using native `git log`
 - **Right-click Save Selection:** Highlight any fix or rule in the editor → *Save Lesson to Brain* (no default shortcut, so none of IntelliJ's own is taken; assign one under Settings → Keymap)
 - **Status bar widget & Brain Doctor:** Live lesson count, recall stats, and 1-click connection diagnostics across IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider and more
+
+---
+
+## Tools your AI gets
+
+JetBrains AI Assistant and Junie run the local cachly server. It lists 28 entries:
+
+| Area | Tools |
+|------|-------|
+| Session | `session_start` (briefing), `session_end`, `session_handoff` |
+| Lessons | `learn_from_attempts`, `smart_recall`, `recall_best_solution`, `causal_trace`, `brain_predict`, `brain_search` |
+| Notes and context | `remember_context`, `recall_context`, `forget_context`, `list_remembered` |
+| Team | `team_learn`, `team_recall`, `agent_inbox` (messages between AI tools) |
+| Cache | `cache_get`, `cache_set`, `semantic_search` |
+| Roadmap | `roadmap_add`, `roadmap_list`, `roadmap_next`, `roadmap_update` |
+| Health | `brain_doctor` |
+| On your machine | `autopilot`, `brain_from_git`, `index_project` |
+| Everything else | `cachly_tool` runs 97 further tools by name |
+
+The full catalog is in the [MCP server README](https://github.com/cachly-dev/cachly-mcp#readme).
 
 ---
 

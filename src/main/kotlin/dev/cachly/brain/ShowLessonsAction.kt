@@ -32,6 +32,10 @@ class ShowLessonsAction : AnAction("Show Lessons") {
             override fun onSuccess() {
                 if (project.isDisposed) return
                 val h = health ?: BrainHealth()
+                h.abweisung?.let {
+                    Messages.showWarningDialog(project, it.satz, "Cachly Brain: ${it.kurz}")
+                    return
+                }
                 if (h.topLessons.isEmpty()) {
                     Messages.showInfoMessage(
                         project,

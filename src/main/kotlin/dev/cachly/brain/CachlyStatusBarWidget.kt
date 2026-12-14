@@ -29,12 +29,13 @@ class CachlyStatusBarWidget(private val project: Project) :
 
     private var statusBar: StatusBar? = null
     private var currentText = "🧠 Brain: ..."
+    @Volatile private var absage: Abweisung? = null
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private var scheduledTask: ScheduledFuture<*>? = null
 
     override fun ID(): String = "CachlyBrainWidget"
     override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
-    override fun getTooltipText(): String = "Cachly Brain Health — click for details"
+    override fun getTooltipText(): String = absage?.satz ?: "Cachly Brain Health: click for details"
     override fun getText(): String = currentText
     override fun getAlignment(): Float = java.awt.Component.CENTER_ALIGNMENT
 
@@ -95,7 +96,10 @@ class CachlyStatusBarWidget(private val project: Project) :
         if (project.isDisposed) return
         try {
             // Brain is reachable — attempt to flush any offline-queued lessons
-            if (health.status != "unreachable" && health.status != "not_configured" && health.status != "not_found") {
+            absage = health.abweisung
+            if (health.status != "unreachable" && health.status != "not_configured" && health.status != "not_found" &&
+                health.status != "setup_needed"
+            ) {
                 CachlyApiClient.drainOfflineQueue()
             }
             val settings = CachlySettings.getInstance().state
@@ -103,6 +107,7 @@ class CachlyStatusBarWidget(private val project: Project) :
                 "not_configured" -> "🧠 Cachly: not configured"
                 "unreachable" -> "🧠 Brain: offline"
                 "not_found" -> "🧠 Brain: not found"
+                "setup_needed" -> "🧠 Brain: ${health.abweisung?.kurz ?: "sign in again"}"
                 else -> buildStatusText(health)
             }
             SwingUtilities.invokeLater {

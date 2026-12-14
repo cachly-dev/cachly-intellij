@@ -127,6 +127,7 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                 private var noGit = false
                 private var abgelehnt = 0
                 private var abgelehntText: String? = null
+                private var absage: Abweisung? = null
 
                 override fun run(indicator: ProgressIndicator) {
                     val raw = NativeGitHistoryImport.readGitLog(repoDir)
@@ -141,7 +142,10 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                             LektionErgebnis.Gespeichert -> imported++
                             is LektionErgebnis.Abgelehnt -> { abgelehnt++; if (abgelehntText == null) abgelehntText = e.text }
                             LektionErgebnis.NichtErreicht -> Unit
+                            is LektionErgebnis.Zurueckgewiesen -> absage = e.abweisung
                         }
+                        // Zugang abgelehnt: die uebrigen Commits wuerden dieselbe Antwort bekommen.
+                        if (absage != null) break
                     }
                 }
 
@@ -150,6 +154,7 @@ class ImportGitLessonsAction : AnAction("Import Lessons from Git History") {
                     val msg = when {
                         noGit -> "No .git repository found in this project (or git CLI is not on PATH)."
                         candidatesCount == 0 -> "No bugfix/revert commits found in the last 80 commits."
+                        absage != null -> "Imported $imported of $candidatesCount lessons. ${absage?.satz}"
                         else -> "Imported $imported of $candidatesCount lessons from Git history into your EU Brain (no Node/npx needed)." +
                             (abgelehntText?.let { " $abgelehnt were refused by the server and not queued: $it" } ?: "")
                     }

@@ -13,7 +13,9 @@ sealed class LektionErgebnis {
     object Gespeichert : LektionErgebnis()
     /** 409: endgueltig, nicht wiederholen. [text] ist der Satz `error` der API. */
     data class Abgelehnt(val text: String) : LektionErgebnis()
-    /** Alles andere (Netz, 5xx, 401 ...): die Lektion kommt in die Warteschlange. */
+    /** Zugang abgelehnt (401/402/403): die Lektion bleibt in der Warteschlange, der Grund wird genannt. */
+    data class Zurueckgewiesen(val abweisung: Abweisung) : LektionErgebnis()
+    /** Alles andere (Netz, 5xx ...): die Lektion kommt in die Warteschlange. */
     object NichtErreicht : LektionErgebnis()
 }
 
@@ -25,7 +27,8 @@ object LektionAbgelehnt {
     fun bewerte(code: Int, text: String?): LektionErgebnis = when (code) {
         200 -> LektionErgebnis.Gespeichert
         409 -> LektionErgebnis.Abgelehnt(abweisungText(text))
-        else -> LektionErgebnis.NichtErreicht
+        else -> Abweisungen.lese(code, text)?.let { LektionErgebnis.Zurueckgewiesen(it) }
+            ?: LektionErgebnis.NichtErreicht
     }
 
     /** Der Satz `error` aus der Antwort, sonst ein allgemeiner Satz. */

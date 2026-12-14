@@ -50,6 +50,11 @@ class SaveLessonAction : AnAction() {
                             // 409: endgueltig, nichts wird wiederholt; der Text der API sagt warum.
                             is LektionErgebnis.Abgelehnt ->
                                 Messages.showWarningDialog(project, ergebnis.text, "Cachly Brain — lesson not saved")
+                            is LektionErgebnis.Zurueckgewiesen -> Messages.showWarningDialog(
+                                project,
+                                "Lesson kept on this computer. ${ergebnis.abweisung.satz}",
+                                "Cachly Brain: not saved yet",
+                            )
                             LektionErgebnis.NichtErreicht ->
                                 Messages.showErrorDialog(project, "Failed to save lesson. Check your API key and instance ID in Settings → Tools → Cachly Brain.", "Cachly Brain")
                         }

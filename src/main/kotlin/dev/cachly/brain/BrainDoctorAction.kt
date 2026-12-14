@@ -55,7 +55,10 @@ class BrainDoctorAction : AnAction() {
                     val instStatus = httpStatus("$baseUrl/api/v1/instances/${s.instanceId}", s.apiKey)
                     when (instStatus) {
                         200 -> check(true, "Instance reachable")
-                        401, 403 -> check(false, "Instance reachable", "auth rejected ($instStatus) — check API key / setup")
+                        401, 403 -> check(
+                            false, "Instance reachable",
+                            CachlyApiClient.fetchHealth().abweisung?.satz ?: "auth rejected ($instStatus): check API key / setup",
+                        )
                         404 -> {
                             instanz404 = true
                             check(false, "Instance reachable", InstanzVerlust.doctorGrund(s.apiKey))

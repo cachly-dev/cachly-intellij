@@ -25,13 +25,21 @@ class LektionAbgelehntTest {
     }
 
     @Test
+    fun `401 und 403 sind eine Absage des Zugangs, kein Netzfehler`() {
+        for (code in listOf(401, 403)) {
+            val e = LektionAbgelehnt.bewerte(code, """{"error":"x","reason":"revoked"}""")
+            assertTrue("code $code: $e", e is LektionErgebnis.Zurueckgewiesen)
+        }
+    }
+
+    @Test
     fun `200 ist gespeichert`() {
         assertEquals(LektionErgebnis.Gespeichert, LektionAbgelehnt.bewerte(200, "{}"))
     }
 
     @Test
     fun `Netzfehler und Serverfehler kommen in die Warteschlange`() {
-        for (code in listOf(-1, 401, 403, 404, 429, 500, 502, 503)) {
+        for (code in listOf(-1, 404, 429, 500, 502, 503)) {
             assertEquals("code $code", LektionErgebnis.NichtErreicht, LektionAbgelehnt.bewerte(code, """{"error":"x"}"""))
         }
         assertTrue(LektionAbgelehnt.bewerte(-1, null) is LektionErgebnis.NichtErreicht)

@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- **A rejected key now says why:** status bar, dialogs, tool window, Git import and Brain Doctor show the reason the server gives (key removed, expired, wrong Brain ID, access ended and more) instead of "offline" or "check your settings". Lessons stay queued and the queue stops at the first rejection.
+
 ### Added
 - **One click after the first start.** The notification after the instant trial starts with **Connect AI Assistant** (or **Copy MCP config** where AI Assistant is missing or older than 2025.3) and **Save Brain to free account**.
 - **The same two steps stay in the Cachly Brain tool window** until they are done or you click "Not now". The first-hit notification of a trial Brain also offers to save it.

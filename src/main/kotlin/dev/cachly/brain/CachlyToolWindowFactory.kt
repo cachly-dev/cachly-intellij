@@ -237,6 +237,15 @@ private class CachlyToolWindowPanel(private val project: Project) : JPanel(Borde
             return
         }
 
+        val absage = h.abweisung
+        if (absage != null) {
+            statusLabel.text = "🧠 Brain: ${absage.kurz}"
+            listPanel.add(JBLabel(htmlText("<p>${escHtml(absage.satz)}</p>")))
+            revalidate()
+            repaint()
+            return
+        }
+
         statusLabel.text = "🧠 ${h.lessons} lessons · ${h.totalRecalls} recalls · ${if (relPath != null) "File: $relPath" else "No file open"}"
 
         if (h.topLessons.isEmpty()) {

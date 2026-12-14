@@ -53,7 +53,8 @@ private class BrainHealthDialog(
 
         // ── Offline-pending banner (theme-aware via JBColor) ────────────
         val pendingBanner: JComponent? = if (health.pendingLessons > 0) {
-            val msg = "⏳ ${health.pendingLessons} lesson${if (health.pendingLessons == 1) "" else "s"} saved offline — not yet synced to Brain. Will upload automatically on next refresh."
+            val wann = if (health.abweisung != null) "They upload once saving works again." else "Will upload automatically on next refresh."
+            val msg = "⏳ ${health.pendingLessons} lesson${if (health.pendingLessons == 1) "" else "s"} saved on this computer, not yet synced to Brain. $wann"
             JLabel("<html><body style='padding:6px;'>$msg</body></html>").also {
                 it.border = javax.swing.BorderFactory.createLineBorder(
                     com.intellij.ui.JBColor(java.awt.Color(0xcc, 0xa0, 0x00), java.awt.Color(0x7a, 0x60, 0x00)))
@@ -71,7 +72,7 @@ private class BrainHealthDialog(
         //
         // Er steht UEBER dem Offline-Banner: Ein paar ungesendete Lektionen
         // holen sich von selbst nach, ein verlorener Schluessel nicht.
-        val noticeBanner: JComponent? = health.notice?.takeIf { it.isNotBlank() }?.let { text ->
+        val noticeBanner: JComponent? = (health.abweisung?.satz ?: health.notice)?.takeIf { it.isNotBlank() }?.let { text ->
             JLabel("<html><body style='padding:6px;'>" + escHtml(text) + "</body></html>").also {
                 it.border = javax.swing.BorderFactory.createLineBorder(
                     com.intellij.ui.JBColor(java.awt.Color(0x4a, 0x90, 0xd9), java.awt.Color(0x2a, 0x54, 0x7d)))
