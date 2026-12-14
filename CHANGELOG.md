@@ -2,7 +2,7 @@
 
 ---
 
-## [Unreleased]
+## [0.10.3] - 2026-12-14
 
 - **A rejected key now says why:** status bar, dialogs, tool window, Git import and Brain Doctor show the reason the server gives (key removed, expired, wrong Brain ID, access ended and more) instead of "offline" or "check your settings". Lessons stay queued and the queue stops at the first rejection.
 
