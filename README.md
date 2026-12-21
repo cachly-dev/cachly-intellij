@@ -146,7 +146,7 @@ The plugin is free. It connects to your cachly Brain instance:
 |------|-------|--------|
 | **Free** | €0 | 1 person, one Brain, 500 recalls a month |
 | **Solo** | €9.90/month | 1 person |
-| **Team** | €15 per seat/month | from 3 seats |
+| **Team** | €15 per seat/month | from 2 seats |
 | **Business** | €29 per seat/month | from 10 seats, with SSO |
 
 Yearly prices and current limits: [cachly.dev/pricing](https://cachly.dev/pricing).
