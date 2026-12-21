@@ -7,7 +7,7 @@ import java.io.File
  * ohne Netz, ohne Anmeldung.
  *
  * Die Regeln stehen in [AuditRegeln], der Kotlin-Fassung von @cachly-dev/audit-rules. Sie meldet
- * dieselben Regelnummern wie `npx @cachly-dev/audit-rules` und die VS-Code-Erweiterung; der
+ * dieselben Regelnummern wie `npx -y @cachly-dev/audit-rules` und die VS-Code-Erweiterung; der
  * Gleichheitstest prueft das. Hier steht nur die Uebersetzung Befund -> Stelle im Editor.
  */
 object RuleAuditScanner {
