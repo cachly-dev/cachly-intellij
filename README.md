@@ -5,7 +5,7 @@
 >
 > **This plugin puts that knowledge right inside your JetBrains IDE**: a native right-rail **Cachly Brain** tool window, JetBrains AI Assistant & Junie MCP setup, pure-Kotlin Git history import (no Node/npx required), and a built-in **offline AI rule security inspector** (zero login, zero network) for `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and `SKILL.md`.
 >
-> **Free forever for solo projects.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail (Free plan: 1 person, 1 Brain, 500 recalls/month, no credit card). Paid Team (€15/seat) and Business (€29/seat, SSO) plans start with a 7-day trial. Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
+> **Free forever for solo projects.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail (Free plan: 1 person, 1 Brain, 500 recalls/month, no credit card). Paid Team (€15/seat, from 2 seats) starts with 14 days free, no card needed. Business (€29/seat, SSO) starts with a 7-day trial and needs a card. Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
 <p align="center">
   <a href="https://plugins.jetbrains.com/plugin/32059-cachly-brain">
