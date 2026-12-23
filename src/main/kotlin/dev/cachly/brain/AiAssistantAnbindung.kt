@@ -265,6 +265,28 @@ object AiAssistantAnbindung {
         else -> ""
     }
 
+    private fun eintragFuer(baseUrl: String, heim: File, windows: Boolean): LinkedHashMap<String, Any?> {
+        val s = CachlySettings.getInstance().state
+        val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim)
+        return serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, windows)
+    }
+
+    /** Ab IDE 2025.3: cachly in [datei] eintragen und das Ergebnis melden. */
+    internal fun trageEinUndMelde(datei: File, baseUrl: String, heim: File, windows: Boolean): Ergebnis? {
+        val ergebnis = eintragen(datei, eintragFuer(baseUrl, heim, windows))
+        // Zwei Aufrufe mit festem Namen: api/internal/model/mcp_event_klassen_test.go findet nur solche.
+        if (ergebnis == null) CachlyApiClient.trackEvent("jetbrains_ai_eintrag_fehler")
+        else CachlyApiClient.trackEvent("jetbrains_ai_eingetragen")
+        return ergebnis
+    }
+
+    /** Davor: der Text fuer die Zwischenablage. */
+    internal fun kopierTextUndMelde(baseUrl: String, heim: File, windows: Boolean): String {
+        val text = einfuegeText(eintragFuer(baseUrl, heim, windows))
+        CachlyApiClient.trackEvent("jetbrains_ai_kopiert")
+        return text
+    }
+
     /** Vom Hinweis und von Tools → Connect JetBrains AI Assistant. */
     fun verbinden(project: Project, danach: () -> Unit = {}) {
         if (!liestGlobaleDatei()) {
@@ -285,15 +307,10 @@ object AiAssistantAnbindung {
                 return@executeOnPooledThread
             }
             val heim = heim()
-            val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim)
-            val eintrag = serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
             val datei = globaleDatei(heim)
-            val ergebnis = eintragen(datei, eintrag)
+            val ergebnis = trageEinUndMelde(datei, baseUrl, heim, SystemInfo.isWindows)
             // Sofort ins VFS, damit AI Assistant die Datei jetzt bemerkt und nicht erst beim naechsten Abgleich.
             LocalFileSystem.getInstance().refreshAndFindFileByIoFile(datei)
-            // Zwei Aufrufe mit festem Namen: api/internal/model/mcp_event_klassen_test.go findet nur solche.
-            if (ergebnis == null) CachlyApiClient.trackEvent("jetbrains_ai_eintrag_fehler")
-            else CachlyApiClient.trackEvent("jetbrains_ai_eingetragen")
             ApplicationManager.getApplication().invokeLater { if (!project.isDisposed) danach() }
             // Projektregel: ohne sie weiss der Chat nicht, dass er zu Beginn smart_recall rufen soll.
             // Ein Fehler hier bricht die MCP-Anbindung nicht ab, er wird nur gemeldet.
@@ -335,11 +352,8 @@ object AiAssistantAnbindung {
                 ).notify(project)
                 return@executeOnPooledThread
             }
-            val imHeim = CachlyInstructionWriter.speichereSchluesselImHeim(s.apiKey, s.instanceId, heim())
-            val eintrag = serverEintrag(baseUrl, s.instanceId, if (imHeim) null else s.apiKey, SystemInfo.isWindows)
-            val text = einfuegeText(eintrag)
+            val text = kopierTextUndMelde(baseUrl, heim(), SystemInfo.isWindows)
             if (oeffnen) s.aiAssistantKopiert = true else s.mcpKopiert = true
-            CachlyApiClient.trackEvent("jetbrains_ai_kopiert")
             ApplicationManager.getApplication().invokeLater {
                 if (project.isDisposed) return@invokeLater
                 CopyPasteManager.getInstance().setContents(StringSelection(text))

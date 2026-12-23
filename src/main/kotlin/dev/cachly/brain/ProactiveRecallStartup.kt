@@ -98,11 +98,11 @@ class ProactiveRecallStartup : ProjectActivity {
                 // 11.10.2026: Das Plugin meldete bis 0.8.3 nur "Briefing gezeigt" —
                 // 12 neue JetBrains-Konten an einem Tag, 0 Ereignisse, Nutzung
                 // unsichtbar. Gleiche Namen wie MCP-Server und VS Code, damit
-                // Kohorte und Trichter sie mitzaehlen. first_call_success wird
-                // serverseitig nur beim ersten Mal als Aktivierung gemeldet.
+                // Kohorte und Trichter sie mitzaehlen.
                 // (trackEvent sendet nur mit der Statistik-Einwilligung.)
                 if (health.status == "healthy") {
-                    CachlyApiClient.trackEvent("first_call_success")
+                    // Bis 0.10.3 ging first_call_success bei JEDEM Oeffnen hinaus.
+                    GeraeteAnmeldung.meldeErstenAufruf(health)
                     CachlyApiClient.trackEvent("session_start")
                     // 12.10.2026: 11 JetBrains-Konten, 0 Recalls — AI Assistant
                     // kannte den MCP-Server nie. Fragt nur, wenn er dort fehlt.

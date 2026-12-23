@@ -111,6 +111,8 @@ class SetupBrainAction : AnAction() {
                             }
                         }
                     }
+                    // Der erste Knopf nach dem Verbinden; bis 0.10.3 meldete er nichts.
+                    if (result.written.isNotEmpty()) CachlyApiClient.trackEvent("jetbrains_ai_dateien")
                     // Refresh VFS so the new files show up in the Project view immediately.
                     LocalFileSystem.getInstance().refresh(true)
                     val schluesselText = SchluesselWahl.bericht(result, ersetzt)

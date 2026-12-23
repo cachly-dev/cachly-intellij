@@ -52,6 +52,8 @@ class CachlySettings : PersistentStateComponent<CachlySettings.State> {
         var mcpKopiert: Boolean = false,
         /** "Not now" am Streifen "Save your trial Brain" in der Seitenleiste. */
         var kontoBannerAus: Boolean = false,
+        /** first_call_success ist angekommen (GeraeteAnmeldung.meldeErstenAufruf). */
+        var ersterAufrufGemeldet: Boolean = false,
         /**
          * "Not helpful" suppressions for per-file briefings, keyed
          * "relPath::topic" -> epoch millis. Capped at 300 (oldest evicted).

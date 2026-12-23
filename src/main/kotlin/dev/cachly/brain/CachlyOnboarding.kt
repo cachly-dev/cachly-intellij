@@ -152,6 +152,7 @@ object CachlyOnboarding {
         state.trialEndsAt = resp.trialEndsAt ?: ""
         state.onboardingAttempts = 0
         CachlySettings.getInstance().schluesselSichern()
+        CachlyApiClient.trackEvent("instant_trial_started")
         firstContact(project, trial = true)
         return true
     }
@@ -188,16 +189,13 @@ object CachlyOnboarding {
      */
     private fun firstContact(project: Project, trial: Boolean) {
         try {
-            val hasInstance = CachlyApiClient.ensureInstanceId()
-            val health = if (hasInstance) CachlyApiClient.fetchHealth() else null
+            val health = GeraeteAnmeldung.ersterKontakt()
+            val hasInstance = health != null
             if (health != null) CachlyStatusBarWidget.showEverywhere(health)
             if (project.isDisposed) return
 
-            val reached = health != null &&
-                health.status != "unreachable" && health.status != "not_configured" &&
-                health.status != "not_found" && health.status != "setup_needed"
-            if (reached) {
-                announceConnected(project, health!!, trial)
+            if (health != null && GeraeteAnmeldung.erreicht(health)) {
+                announceConnected(project, health, trial)
                 AiAssistantAnbindung.anbieten(project)
                 ProactiveRecallStartup.showProjectBriefing(project, health)
                 // Ein frischer Test ist leer: Git-Geschichte einlesen, danach die Regeldatei fuellen.
@@ -298,19 +296,14 @@ object CachlyOnboarding {
 
     /**
      * Device authorization flow (RFC 8628): open the approval page with the code
-     * pre-filled, then wait for approval in a cancellable background task.
-     *
-     * The waiting loop deliberately reads the parsed body and not the HTTP
-     * status: while approval is pending the API answers 200 with
-     * {"error":"authorization_pending"}. Treating a non-200 as "keep waiting"
-     * would poll for ten minutes against a dead endpoint, and treating any 200
-     * as success would store an empty key.
+     * pre-filled, then wait for approval in a cancellable background task. The
+     * waiting loop, storage and telemetry live in [GeraeteAnmeldung].
      */
     fun startDeviceFlow(project: Project) {
         if (!EinwilligungFrage.fuerAktion(project)) return
         object : Task.Backgroundable(project, "Connecting Cachly Brain", true) {
             override fun run(indicator: ProgressIndicator) {
-                val device = CachlyApiClient.requestDeviceCode()
+                val device = GeraeteAnmeldung.beginne()
                 if (device == null) {
                     offerManualSetup(project, "Automatic setup is unavailable right now.")
                     return
@@ -319,49 +312,13 @@ object CachlyOnboarding {
                 indicator.text = "Enter code ${device.userCode} at ${device.verificationUri}"
                 indicator.isIndeterminate = true
 
-                var stepMs = (if (device.interval > 0) device.interval else 5) * 1000L
-                val deadline = System.currentTimeMillis() +
-                    (if (device.expiresIn > 0) device.expiresIn else 600) * 1000L
-                var terminalError: String? = null
-
-                while (System.currentTimeMillis() < deadline) {
-                    if (indicator.isCanceled || project.isDisposed) return
-                    try {
-                        Thread.sleep(stepMs)
-                    } catch (_: InterruptedException) {
-                        return
-                    }
-                    if (indicator.isCanceled || project.isDisposed) return
-                    val poll = CachlyApiClient.pollDeviceToken(device.deviceCode)
-                    val token = poll?.accessToken
-                    if (!token.isNullOrBlank()) {
-                        val state = CachlySettings.getInstance().state
-                        state.apiKey = token
-                        // /auth/device/token answers {access_token, token_type}
-                        // and NO instance id (api/internal/handler/
-                        // device_auth_handler.go). Keeping the old id would
-                        // point the new account's key at the trial's instance;
-                        // clearing it lets firstContact fetch the right one.
-                        state.instanceId = poll.instanceId?.takeIf { it.isNotBlank() } ?: ""
-                        state.trialEndsAt = ""
-                        state.onboardingAttempts = 0
-                        CachlySettings.getInstance().schluesselSichern()
-                        firstContact(project, trial = false)
-                        return
-                    }
-                    if (poll?.error == "slow_down") {
-                        stepMs += 5_000L
-                        continue
-                    }
-                    // Terminal answers (400 expired_token, 403 access_denied): stop immediately.
-                    if (poll?.error == "expired_token" || poll?.error == "access_denied") {
-                        terminalError = poll.error
-                        break
-                    }
-                    // "authorization_pending" and an unreadable answer both mean: keep waiting.
+                val ausgang = GeraeteAnmeldung.warte(device, { indicator.isCanceled || project.isDisposed })
+                if (ausgang is GeraeteAnmeldung.Ausgang.Verbunden) {
+                    firstContact(project, trial = false)
+                    return
                 }
-                if (project.isDisposed) return
-                val reason = when (terminalError) {
+                if (ausgang !is GeraeteAnmeldung.Ausgang.Gescheitert || project.isDisposed) return
+                val reason = when (ausgang.grund) {
                     "access_denied" -> "Sign-in was denied in the browser."
                     else -> "The setup code expired before it was approved."
                 }

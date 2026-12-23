@@ -498,12 +498,16 @@ object CachlyApiClient {
     /**
      * Fire-and-forget anonymous usage ping (same endpoint the VS Code extension
      * and MCP server use). Must be called off the EDT; never throws.
+     *
+     * Der Rumpf enthaelt genau das, was die Einwilligung nennt (EinwilligungDialog):
+     * Ereignisname, Fassung, Instanz-ID. Ein Grund-Feld gehoert darum nicht hinein.
+     * Gibt true zurueck, wenn die API das Ereignis angenommen hat.
      */
-    fun trackEvent(event: String) {
+    fun trackEvent(event: String): Boolean {
         val settings = CachlySettings.getInstance().state
         // Die Statistik ist eine eigene Frage, standardmaessig AUS (GROW-035).
-        if (!darfStatistik(settings)) return
-        val baseUrl = apiBase() ?: return
+        if (!darfStatistik(settings)) return false
+        val baseUrl = apiBase() ?: return false
         val body = gson.toJson(mapOf(
             "event" to event,
             "editor" to "intellij",
@@ -513,7 +517,7 @@ object CachlyApiClient {
             "version" to (gebauteVersion() ?: "dev"),
             "instance_id" to settings.instanceId,
         ))
-        try {
+        return try {
             val conn = URI("$baseUrl/api/v1/telemetry/mcp").toURL().openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.connectTimeout = 3000
@@ -524,8 +528,8 @@ object CachlyApiClient {
             // Der Schluessel reist nur im Kopf, nie im Rumpf; ohne Schluessel kein Kopf.
             if (settings.apiKey.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer ${settings.apiKey.trim()}")
             conn.outputStream.bufferedWriter().use { it.write(body) }
-            conn.responseCode // drain — telemetry must never break UX
-        } catch (_: Exception) { /* silently ignore */ }
+            conn.responseCode in 200..299 // drain — telemetry must never break UX
+        } catch (_: Exception) { false }
     }
 
     private fun httpGet(url: String, apiKey: String): String? {
