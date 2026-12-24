@@ -2,9 +2,16 @@ package dev.cachly.brain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class NativeGitHistoryImportTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Test
     fun parsesBugfixAndRevertCommitsWhileSkippingMergeAndBumpNoise() {
@@ -42,5 +49,25 @@ class NativeGitHistoryImportTest {
             "npx -y @cachly-dev/mcp-server@latest autopilot",
             InviteTeammateAction.buildJoinCommand(""),
         )
+    }
+
+    /** 24.12.2026: ohne core.quotePath=false kam `"src/M\\303\\274ller.ts"` als Pfad ins Brain. */
+    @Test
+    fun umlautsInPathsStayReadable() {
+        assumeTrue(runCatching { ProcessBuilder("git", "--version").start().waitFor() == 0 }.getOrDefault(false))
+        val repo = File(tmp.root, "Projekt (1) Müller").apply { File(this, "src").mkdirs() }
+        fun git(vararg a: String) {
+            val p = ProcessBuilder(listOf("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false") + a)
+                .directory(repo).redirectErrorStream(true).start()
+            p.inputStream.readBytes()
+            assertEquals(a.joinToString(" "), 0, p.waitFor())
+        }
+        git("init", "-q")
+        File(repo, "src/Müller.ts").writeText("x")
+        git("add", "-A")
+        git("commit", "-q", "-m", "fix: login timeout behind the proxy")
+
+        val lessons = NativeGitHistoryImport.parseGitLog(NativeGitHistoryImport.readGitLog(repo)!!)
+        assertEquals(listOf("src/Müller.ts"), lessons.single().filePaths)
     }
 }

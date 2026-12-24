@@ -15,6 +15,10 @@ import com.intellij.openapi.components.Storage
  * successful refresh cycle.
  *
  * Capped at 500 entries to prevent unbounded growth.
+ *
+ * One queue serves every open project window: each window refreshes on its own
+ * thread, and lessons arrive from others. All access is synchronized; without it a
+ * lesson added between the copy and the clear in [drainSnapshot] was lost.
  */
 @State(name = "CachlyOfflineLessonQueue", storages = [Storage("cachly-brain.xml")])
 class OfflineLessonQueue : PersistentStateComponent<OfflineLessonQueue.State> {
@@ -32,9 +36,14 @@ class OfflineLessonQueue : PersistentStateComponent<OfflineLessonQueue.State> {
 
     private var myState = State()
 
-    override fun getState(): State = myState
+    /** A copy: the IDE writes it to disk while lessons may still arrive. */
+    @Synchronized
+    override fun getState(): State = State(myState.lessons.toMutableList())
+
+    @Synchronized
     override fun loadState(state: State) { myState = state }
 
+    @Synchronized
     fun enqueue(topic: String, whatWorked: String) {
         val entry = PendingLesson(topic = topic, whatWorked = whatWorked, savedAt = System.currentTimeMillis())
         myState.lessons.add(entry)
@@ -44,9 +53,11 @@ class OfflineLessonQueue : PersistentStateComponent<OfflineLessonQueue.State> {
         }
     }
 
+    @Synchronized
     fun pendingCount(): Int = myState.lessons.size
 
     /** Returns a snapshot and clears the queue atomically. */
+    @Synchronized
     fun drainSnapshot(): List<PendingLesson> {
         val snap = myState.lessons.toList()
         myState.lessons.clear()
@@ -54,6 +65,7 @@ class OfflineLessonQueue : PersistentStateComponent<OfflineLessonQueue.State> {
     }
 
     /** Re-enqueues lessons that failed to sync (e.g. API still down). */
+    @Synchronized
     fun requeue(lessons: List<PendingLesson>) {
         myState.lessons.addAll(0, lessons)
         if (myState.lessons.size > 500) {

@@ -90,7 +90,8 @@ object NativeGitHistoryImport {
         if (!File(repoDir, ".git").exists()) return null
         return try {
             val pb = ProcessBuilder(
-                "git", "log", "-n", limit.toString(), "--no-merges",
+                // Ohne die Einstellung liefert Git `"M\303\274ller.ts"` statt `Müller.ts`.
+                "git", "-c", "core.quotePath=false", "log", "-n", limit.toString(), "--no-merges",
                 "--name-only", "--pretty=format:===COMMIT===%n%H||%an||%s",
             )
                 .directory(repoDir)

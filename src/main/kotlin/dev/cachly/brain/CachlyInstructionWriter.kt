@@ -518,6 +518,9 @@ object CachlyInstructionWriter {
      * execFileSync("npx") und scheitern unter Windows still (npx ist dort npx.cmd). Ohne
      * npx-cli.js gibt es unter Windows keinen sicheren Weg (cls-ingest liest nur argv[3],
      * keine Datei): dann passiert nichts, statt abgeschnittenes JSON zu senden.
+     *
+     * Seit 24.12.2026: Pfade roh (core.quotePath=false, sonst kommt `M\303\274ller.ts` an) und je
+     * Zeile einer; die Nachricht kuerzt node, weil `cut` auf Linux mitten im Umlaut schneidet.
      * Es darf kein Apostroph enthalten, denn im Hook steht es in einfachen Anfuehrungszeichen.
      *
      * Zeitgrenze 30 s wie CLS_NODE_PROGRAM in sdk/mcp/src/cls-hook.ts (04.11.2026, bis 0.9.8: 8 s).
@@ -525,7 +528,7 @@ object CachlyInstructionWriter {
      * 8 s brach er ab, und die Lektion dieses Commits ging verloren. Der Hook laeuft im
      * Hintergrund, die laengere Grenze haelt niemanden auf. ClsHookTest vergleicht sie mit MCP.
      */
-    internal val CLS_NODE_PROGRAMM = """try{var e=process.env,f=require("fs"),p=require("path"),c=require("child_process"),j=JSON.stringify({instance_id:e.CLS_ID,source:"git_commit",payload:{message:e.CLS_MSG||"",sha:e.CLS_SHA||"",files:(e.CLS_FILES||"").split(",").filter(Boolean)}}),a=["-y","@cachly-dev/mcp-server@latest","cls-ingest",j],o={stdio:"ignore",timeout:30000},d=p.dirname(process.execPath),k=[p.join(d,"node_modules","npm","bin","npx-cli.js"),p.join(d,"..","lib","node_modules","npm","bin","npx-cli.js")].filter(function(x){return f.existsSync(x)})[0];if(k)c.execFileSync(process.execPath,[k].concat(a),o);else if(process.platform!=="win32")c.execFileSync("npx",a,o)}catch(x){}"""
+    internal val CLS_NODE_PROGRAMM = """try{var e=process.env,f=require("fs"),p=require("path"),c=require("child_process"),j=JSON.stringify({instance_id:e.CLS_ID,source:"git_commit",payload:{message:Array.from(e.CLS_MSG||"").slice(0,200).join(""),sha:e.CLS_SHA||"",files:(e.CLS_FILES||"").split(String.fromCharCode(10)).filter(Boolean)}}),a=["-y","@cachly-dev/mcp-server@latest","cls-ingest",j],o={stdio:"ignore",timeout:30000},d=p.dirname(process.execPath),k=[p.join(d,"node_modules","npm","bin","npx-cli.js"),p.join(d,"..","lib","node_modules","npm","bin","npx-cli.js")].filter(function(x){return f.existsSync(x)})[0];if(k)c.execFileSync(process.execPath,[k].concat(a),o);else if(process.platform!=="win32")c.execFileSync("npx",a,o)}catch(x){}"""
 
     /** Kern des Hooks ohne Kopfzeile und ohne `exit`; auch zum Erneuern alter Hooks gebraucht. */
     private fun clsHookKern(instanceId: String): String {
@@ -536,8 +539,8 @@ object CachlyInstructionWriter {
             "# Runs silently on every commit to keep your brain up to date.",
             "CLS_ID=\"$id\"",
             "CLS_SHA=\$(git rev-parse HEAD 2>/dev/null || echo \"\")",
-            "CLS_MSG=\$(git log -1 --pretty=%B 2>/dev/null | head -1 | cut -c1-200)",
-            "CLS_FILES=\$(git diff-tree --no-commit-id -r --name-only HEAD 2>/dev/null | tr '\\n' ',' | sed 's/,\$//')",
+            "CLS_MSG=\$(git log -1 --pretty=%B 2>/dev/null | head -1 | cut -c1-1000)",
+            "CLS_FILES=\$(git -c core.quotePath=false diff-tree --no-commit-id -r --name-only HEAD 2>/dev/null | head -n 300)",
             "export CLS_ID CLS_SHA CLS_MSG CLS_FILES",
             "node -e '$CLS_NODE_PROGRAMM' >/dev/null 2>&1 &",
         ).joinToString("\n")
