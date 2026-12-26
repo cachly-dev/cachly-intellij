@@ -60,7 +60,7 @@ class HookVorlageTest {
     @Test
     fun `every hook script is v5, loads the bundle next to it and never calls npx`() {
         for ((event, _) in events) {
-            val skript = CachlyInstructionWriter.buildAmbientHook(event, instanz)
+            val skript = CachlyInstructionWriter.buildAmbientHook(event, instanz, CachlyApiClient.DEFAULT_API_URL)
             assertTrue(skript, skript.contains("// cachly Ambient Recall — $event v5"))
             assertTrue(skript.contains("await import('./${CachlyInstructionWriter.HOOK_BUENDEL}');"))
             assertTrue(skript.contains("process.env.CACHLY_BRAIN_INSTANCE_ID = '$instanz';"))
@@ -72,7 +72,7 @@ class HookVorlageTest {
 
     @Test
     fun `the instance id is escaped like jsString in ambient-hooks_ts`() {
-        val skript = CachlyInstructionWriter.buildAmbientHook("Stop", "a'b\\c")
+        val skript = CachlyInstructionWriter.buildAmbientHook("Stop", "a'b\\c", CachlyApiClient.DEFAULT_API_URL)
         assertTrue(skript, skript.contains("process.env.CACHLY_BRAIN_INSTANCE_ID = 'a\\'b\\\\c';"))
     }
 
@@ -90,7 +90,7 @@ class HookVorlageTest {
         )
         val settings = File(projekt, ".claude/settings.json").readText()
         for ((event, name) in events) {
-            assertEquals(CachlyInstructionWriter.buildAmbientHook(event, instanz) + "\n", File(hooks, name).readText())
+            assertEquals(CachlyInstructionWriter.buildAmbientHook(event, instanz, "http://127.0.0.1:9") + "\n", File(hooks, name).readText())
             assertTrue(settings, settings.contains("node \\\"\${CLAUDE_PROJECT_DIR}/.claude/hooks/$name\\\""))
         }
         assertFalse("absoluter Pfad in settings.json", settings.contains(projekt.absolutePath.replace('\\', '/')))

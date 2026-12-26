@@ -72,7 +72,7 @@ class InstructionWriterTest {
         }
         val hooks = File(projekt, ".claude/hooks").apply { mkdirs() }
         for ((event, name) in HOOKS) {
-            val ohne = CachlyInstructionWriter.buildAmbientHook(event, instanz)
+            val ohne = CachlyInstructionWriter.buildAmbientHook(event, instanz, url)
             val mit = ohne.replace(
                 "process.env.CACHLY_HOOK_EVENT",
                 "process.env.CACHLY_JWT = '$key';\nprocess.env.CACHLY_HOOK_EVENT",
@@ -178,7 +178,7 @@ class InstructionWriterTest {
     @Test
     fun `the Ambient Recall hook scripts carry no key`() {
         for ((event, _) in HOOKS) {
-            val skript = CachlyInstructionWriter.buildAmbientHook(event, instanz)
+            val skript = CachlyInstructionWriter.buildAmbientHook(event, instanz, url)
             assertFalse(skript.contains("CACHLY_JWT"))
             assertTrue(skript.contains(instanz))
         }

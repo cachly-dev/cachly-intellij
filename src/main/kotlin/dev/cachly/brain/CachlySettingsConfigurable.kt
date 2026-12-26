@@ -128,6 +128,10 @@ class CachlySettingsConfigurable : Configurable {
             funktionErlaubt = funktion,
             statistikErlaubt = statistik,
         ))
+        // Ein neu eingetragener Server muss auch in die Hooks, die schon in den offenen Projekten liegen.
+        for (project in ProjectManager.getInstance().openProjects) {
+            if (!project.isDisposed) HookAdresse.pruefe(project)
+        }
         // Wer die Funktion hier einschaltet, bekommt das Onboarding wie nach einem
         // Ja im Dialog — in den Projekten, die schon offen sind.
         if (funktion && !existing.funktionErlaubt) {

@@ -37,6 +37,8 @@ class ProactiveRecallStartup : ProjectActivity {
         ProactiveFileBriefing.install(project)
         // Prueft Schalter und Einwilligung bei jedem Anstoss selbst.
         RegelwissenDienst.install(project)
+        // Hooks aus 0.10.3 und frueher kennen einen eigenen Server nicht.
+        HookAdresse.pruefe(project)
         verbinden(project)
     }
 

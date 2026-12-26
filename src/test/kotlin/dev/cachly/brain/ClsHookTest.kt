@@ -21,6 +21,7 @@ class ClsHookTest {
     val tmp = TemporaryFolder()
 
     private val windows = System.getProperty("os.name").lowercase().contains("win")
+    private val api = CachlyApiClient.DEFAULT_API_URL
 
     private fun kann(vararg cmd: String) = runCatching {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
@@ -30,7 +31,7 @@ class ClsHookTest {
 
     @Test
     fun `Hook enthaelt keine Nachricht im Quelltext und kein tr auf Anfuehrungszeichen`() {
-        val s = CachlyInstructionWriter.buildClsHook("inst-1")
+        val s = CachlyInstructionWriter.buildClsHook("inst-1", api)
         assertTrue(s.startsWith("#!/bin/sh\n"))
         assertTrue(s.contains("CLS_MSG=\$(git log"))
         assertFalse(s.contains("'\$MSG'"))
@@ -39,7 +40,7 @@ class ClsHookTest {
 
     @Test
     fun `Instanz-ID mit Shell-Zeichen wird bereinigt`() {
-        val s = CachlyInstructionWriter.buildClsHook("a\"; rm -rf ~ #\$(x)")
+        val s = CachlyInstructionWriter.buildClsHook("a\"; rm -rf ~ #\$(x)", api)
         assertTrue(s.contains("CLS_ID=\"arm-rfx\""))
     }
 
@@ -54,12 +55,12 @@ class ClsHookTest {
             "FILES=\$(git diff-tree HEAD)",
             "node -e \"try{}catch(e){}\" 2>/dev/null &",
         ).joinToString("\n") + "\nexit 0\n"
-        val neu = CachlyInstructionWriter.erneuereAltenClsHook(alt, "inst-1")
+        val neu = CachlyInstructionWriter.erneuereAltenClsHook(alt, "inst-1", api)
         assertNotNull(neu)
         assertTrue(neu!!.contains("echo vorher"))
         assertTrue(neu.contains("CLS_MSG="))
         assertFalse(neu.contains("CACHLY_INSTANCE="))
-        assertEquals(null, CachlyInstructionWriter.erneuereAltenClsHook(neu, "inst-1"))
+        assertEquals(null, CachlyInstructionWriter.erneuereAltenClsHook(neu, "inst-1", api))
     }
 
     private fun mcpClsHook(): String {
@@ -89,22 +90,22 @@ class ClsHookTest {
 
     @Test
     fun `Block aus 0_9_7 mit 8 s wird erneuert, fremder Teil bleibt, aktueller Block bleibt stehen`() {
-        val kern8 = CachlyInstructionWriter.buildClsHook("inst-1")
+        val kern8 = CachlyInstructionWriter.buildClsHook("inst-1", api)
             .removePrefix("#!/bin/sh\n").removeSuffix("\nexit 0")
             .replace("timeout:30000", "timeout:8000")
         val alt = "#!/bin/sh\necho vorher\n\n$kern8\nexit 0\n"
-        val neu = CachlyInstructionWriter.erneuereAltenClsHook(alt, "inst-1")
+        val neu = CachlyInstructionWriter.erneuereAltenClsHook(alt, "inst-1", api)
         assertNotNull(neu)
         assertTrue(neu!!.contains("echo vorher"))
         assertTrue(neu.contains("timeout:30000"))
         assertFalse(neu.contains("timeout:8000"))
         assertTrue(neu.endsWith("\nexit 0\n"))
-        assertEquals("aktueller Block: nichts zu erneuern", null, CachlyInstructionWriter.erneuereAltenClsHook(neu, "inst-1"))
+        assertEquals("aktueller Block: nichts zu erneuern", null, CachlyInstructionWriter.erneuereAltenClsHook(neu, "inst-1", api))
     }
 
     @Test
     fun `ein Block fuer eine andere Instanz wird auf die gewaehlte umgestellt`() {
-        val neu = CachlyInstructionWriter.erneuereAltenClsHook(CachlyInstructionWriter.buildClsHook("inst-1"), "inst-2")
+        val neu = CachlyInstructionWriter.erneuereAltenClsHook(CachlyInstructionWriter.buildClsHook("inst-1", api), "inst-2", api)
         assertNotNull(neu)
         assertTrue(neu!!.contains("CLS_ID=\"inst-2\""))
         assertFalse(neu.contains("CLS_ID=\"inst-1\""))
@@ -138,7 +139,7 @@ class ClsHookTest {
         // Nachricht ueber Datei: Javas Argumentquoting unter Windows frisst sonst die Anfuehrungszeichen.
         val msgDatei = File(tmp.root, "msg.txt").apply { writeText(kopf + "\n\nzweite Zeile\nund dritte\n") }
         git("commit", "-q", "-F", msgDatei.absolutePath)
-        val hook = File(tmp.root, "hook.sh").apply { writeText(CachlyInstructionWriter.buildClsHook("inst-1")) }
+        val hook = File(tmp.root, "hook.sh").apply { writeText(CachlyInstructionWriter.buildClsHook("inst-1", api)) }
 
         val pb = ProcessBuilder("sh", hook.absolutePath).directory(repo)
         pb.environment()["PATH"] = bin.absolutePath + File.pathSeparator + System.getenv("PATH")

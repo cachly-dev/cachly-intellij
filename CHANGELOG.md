@@ -2,6 +2,14 @@
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Security fix, self-hosted servers: the hooks now talk to your server.** With your own API URL in the settings, the Claude Code hooks from *Set Up AI Files* still sent your prompts and your API key to `api.cachly.dev`. The git `post-commit` hook sent your key there at every commit, and the CI files sent the key and the text of the pull request. All of them now carry the address of your server. If it is down or the address is wrong, they send nothing.
+- **Hooks that are already in your projects are fixed too:** when you open the project or save the settings. A notification names the changed files. For the CI files, run *Set Up AI Files* once more. To be safe, create a new API key on your server.
+
+---
+
 ## [0.10.3] - 2026-12-14
 
 - **A rejected key now says why:** status bar, dialogs, tool window, Git import and Brain Doctor show the reason the server gives (key removed, expired, wrong Brain ID, access ended and more) instead of "offline" or "check your settings". Lessons stay queued and the queue stops at the first rejection.

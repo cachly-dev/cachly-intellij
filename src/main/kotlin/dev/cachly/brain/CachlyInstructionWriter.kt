@@ -302,7 +302,7 @@ object CachlyInstructionWriter {
                 val existing = if (hook.exists()) hook.readText() else ""
                 if (existing.contains("cachly CLS")) {
                     // 03.11.2026 (jetbrains-cls-hook-drops-lessons): den alten, kaputten Block erneuern.
-                    val erneuert = erneuereAltenClsHook(existing, instanceId)
+                    val erneuert = erneuereAltenClsHook(existing, instanceId, baseUrl)
                     if (erneuert != null) {
                         hook.writeText(erneuert)
                         written.add(".git/hooks/post-commit")
@@ -310,7 +310,7 @@ object CachlyInstructionWriter {
                         skipped.add(".git/hooks/post-commit")
                     }
                 } else {
-                    val script = buildClsHook(instanceId)
+                    val script = buildClsHook(instanceId, baseUrl)
                     if (existing.isNotBlank()) {
                         hook.writeText(existing.trimEnd() + "\n\n" + script + "\n")
                     } else {
@@ -354,7 +354,7 @@ object CachlyInstructionWriter {
                 }
                 // Nie ein Schluessel im Skript: ambient-recall liest ihn aus der Umgebung oder
                 // aus ~/.cachly/credentials.json.
-                val script = buildAmbientHook(event, instanceId) + "\n"
+                val script = buildAmbientHook(event, instanceId, baseUrl) + "\n"
                 if (!f.exists() || f.readText() != script) {
                     f.writeText(script)
                     runCatching { f.setExecutable(true, false) }
@@ -403,16 +403,31 @@ object CachlyInstructionWriter {
             if (changedAny) written.add(".claude/hooks (Ambient Recall)") else skipped.add(".claude/hooks (Ambient Recall)")
         }.onFailure { skipped.add(".claude/hooks (Ambient Recall)") }
 
+        // 3c. Hooks, die oben stehen blieben, brauchen den eigenen Server trotzdem: der Git-Hook von `setup` oder
+        //     VS Code und ein Skript mit einem Schluessel, der noch nicht im Heimordner liegt.
+        for (rel in HookAdresse.zieheNach(root, baseUrl, instanceId, apiKey, heim)) {
+            skipped.remove(rel)
+            written.add(rel)
+        }
+
         // 4. CI scaffold — auto-detect GitHub vs GitLab and write the matching config.
+        //    Eine vorhandene Datei bleibt; fehlt darin nur der eigene Server, kommt er dazu.
         runCatching {
+            val adresse = HookAdresse.eigene(baseUrl)
+            fun ergaenze(rel: String, datei: File, existing: String) {
+                val neu = HookAdresse.setzeInCi(existing, adresse)
+                if (neu == existing) { skipped.add(rel); return }
+                datei.writeText(neu)
+                written.add(rel)
+            }
             when (detectGitRemoteHost(root)) {
                 "github" -> {
                     val wf = File(root, ".github/workflows/cachly.yml")
                     if (wf.exists()) {
-                        skipped.add(".github/workflows/cachly.yml")
+                        ergaenze(".github/workflows/cachly.yml", wf, wf.readText())
                     } else {
                         wf.parentFile.mkdirs()
-                        wf.writeText(buildGithubWorkflow(instanceId))
+                        wf.writeText(HookAdresse.setzeInCi(buildGithubWorkflow(instanceId), adresse))
                         written.add(".github/workflows/cachly.yml")
                     }
                 }
@@ -420,9 +435,9 @@ object CachlyInstructionWriter {
                     val ci = File(root, ".gitlab-ci.yml")
                     val existing = if (ci.exists()) ci.readText() else ""
                     if (existing.contains(CI_BRAIN_MARKER)) {
-                        skipped.add(".gitlab-ci.yml")
+                        ergaenze(".gitlab-ci.yml", ci, existing)
                     } else {
-                        val block = buildGitlabInclude(instanceId)
+                        val block = HookAdresse.setzeInCi(buildGitlabInclude(instanceId), adresse)
                         ci.writeText(if (existing.isNotBlank()) existing.trimEnd() + "\n\n" + block else block)
                         written.add(".gitlab-ci.yml")
                     }
@@ -531,10 +546,10 @@ object CachlyInstructionWriter {
     internal val CLS_NODE_PROGRAMM = """try{var e=process.env,f=require("fs"),p=require("path"),c=require("child_process"),j=JSON.stringify({instance_id:e.CLS_ID,source:"git_commit",payload:{message:Array.from(e.CLS_MSG||"").slice(0,200).join(""),sha:e.CLS_SHA||"",files:(e.CLS_FILES||"").split(String.fromCharCode(10)).filter(Boolean)}}),a=["-y","@cachly-dev/mcp-server@latest","cls-ingest",j],o={stdio:"ignore",timeout:30000},d=p.dirname(process.execPath),k=[p.join(d,"node_modules","npm","bin","npx-cli.js"),p.join(d,"..","lib","node_modules","npm","bin","npx-cli.js")].filter(function(x){return f.existsSync(x)})[0];if(k)c.execFileSync(process.execPath,[k].concat(a),o);else if(process.platform!=="win32")c.execFileSync("npx",a,o)}catch(x){}"""
 
     /** Kern des Hooks ohne Kopfzeile und ohne `exit`; auch zum Erneuern alter Hooks gebraucht. */
-    private fun clsHookKern(instanceId: String): String {
+    private fun clsHookKern(instanceId: String, baseUrl: String): String {
         // Die ID steht in doppelten Anfuehrungszeichen im Shell-Skript: nur harmlose Zeichen.
         val id = instanceId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-        return listOf(
+        val kern = listOf(
             "# cachly CLS — Continuous Learning Stream (installed by Cachly IntelliJ plugin)",
             "# Runs silently on every commit to keep your brain up to date.",
             "CLS_ID=\"$id\"",
@@ -544,10 +559,12 @@ object CachlyInstructionWriter {
             "export CLS_ID CLS_SHA CLS_MSG CLS_FILES",
             "node -e '$CLS_NODE_PROGRAMM' >/dev/null 2>&1 &",
         ).joinToString("\n")
+        return checkNotNull(HookAdresse.setze(kern, HookAdresse.eigene(baseUrl)))
     }
 
-    internal fun buildClsHook(instanceId: String): String =
-        "#!/bin/sh\n" + clsHookKern(instanceId) + "\nexit 0"
+    /** [baseUrl] ohne Vorgabe: Fehlt die Adresse im Hook, geht der Schluessel eines eigenen Servers an api.cachly.dev. */
+    internal fun buildClsHook(instanceId: String, baseUrl: String): String =
+        "#!/bin/sh\n" + clsHookKern(instanceId, baseUrl) + "\nexit 0"
 
     /** Alter Hook (bis 0.10.x): Nachricht im Quelltext, kaputt unter Windows und bei Apostroph. */
     private val ALTER_CLS_BLOCK = Regex(
@@ -563,12 +580,12 @@ object CachlyInstructionWriter {
     )
 
     /** Ersetzt einen alten oder abweichenden Hook-Block durch den neuen. Gibt null zurueck, wenn nichts zu erneuern ist. */
-    internal fun erneuereAltenClsHook(vorhanden: String, instanceId: String): String? {
+    internal fun erneuereAltenClsHook(vorhanden: String, instanceId: String, baseUrl: String): String? {
         val text = vorhanden.replace("\r\n", "\n")
-        val kern = clsHookKern(instanceId)
-        ALTER_CLS_BLOCK.find(text)?.let { return text.replaceRange(it.range, kern) }
-        val m = CLS_BLOCK_AB_097.find(text) ?: return null
-        return if (m.value == kern) null else text.replaceRange(m.range, kern)
+        // Die Muster kennen die Zeile mit der Adresse nicht: erst herausnehmen, der neue Kern bringt sie mit.
+        val ohneAdresse = HookAdresse.setze(text, null) ?: text
+        val m = ALTER_CLS_BLOCK.find(ohneAdresse) ?: CLS_BLOCK_AB_097.find(ohneAdresse) ?: return null
+        return ohneAdresse.replaceRange(m.range, clsHookKern(instanceId, baseUrl)).takeIf { it != text }
     }
 
     /** Das Hook-Buendel: eine Datei ohne node_modules, liegt neben den Skripten in .claude/hooks/. */
@@ -597,12 +614,16 @@ object CachlyInstructionWriter {
      * kam also nie eine Einblendung an. Jetzt fuellt das Plugin die Vorlage aus
      * sdk/mcp aus (Escaping wie jsString in ambient-hooks.ts); das Skript laedt
      * das Buendel daneben im selben Prozess. Kein Schluessel im Skript.
+     *
+     * Ein eigener Server ([baseUrl]) steht mit im Skript (HookAdresse), ohne Vorgabe fuer den Parameter: Bis 0.10.3
+     * fehlte er, und Prompts und Schluessel gingen an api.cachly.dev.
      */
-    fun buildAmbientHook(event: String, instanceId: String): String {
+    fun buildAmbientHook(event: String, instanceId: String, baseUrl: String): String {
         fun js(v: String) = v.replace("\\", "\\\\").replace("'", "\\'")
-        return hookRessource(HOOK_VORLAGE).removeSuffix("\n")
+        val skript = hookRessource(HOOK_VORLAGE).removeSuffix("\n")
             .replace(VORLAGE_EREIGNIS, js(event))
             .replace(VORLAGE_INSTANZ, js(instanceId))
+        return checkNotNull(HookAdresse.setze(skript, HookAdresse.eigene(baseUrl)))
     }
 
     enum class RegelErgebnis { NEU, AKTUALISIERT, GLEICH, FREMD, FEHLER }
