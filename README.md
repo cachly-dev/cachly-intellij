@@ -1,11 +1,10 @@
-# 🧠 Your AI Brain, Visible Inside IntelliJ
+# 🧠 cachly Brain: JetBrains Plugin
 
-> **Explain it once. Every AI knows it.**  
-> The bug you fixed. Why you chose Postgres. The deploy step that always breaks, and everything your teammates learned. cachly keeps your project's rules, decisions and fixes, so they stay when someone leaves the team and every AI tool reads them. Claude and ChatGPT remember your preferences; cachly keeps what your project has learned.
+> **Your AI made the same mistake again. You already fixed it last week.**
 >
-> **This plugin puts that knowledge right inside your JetBrains IDE**: a native right-rail **Cachly Brain** tool window, JetBrains AI Assistant & Junie MCP setup, pure-Kotlin Git history import (no Node/npx required), and a built-in **offline AI rule security inspector** (zero login, zero network) for `CLAUDE.md`, `.cursorrules`, `AGENTS.md` and `SKILL.md`.
+> Every new chat starts from zero: the bug you fixed, why you chose Postgres, the deploy step that always breaks. cachly keeps your project's rules, decisions and fixes, so JetBrains AI Assistant, Junie, Claude Code, Cursor and every other MCP client can read them, and they stay when someone leaves the team.
 >
-> **Free forever for solo projects.** Once you agree, the plugin opens your browser once: sign in with GitHub, Google or e-mail (Free plan: 1 person, 1 Brain, 500 recalls/month, no credit card). Paid Team (€15/seat, from 2 seats) starts with 14 days free, no card needed. Business (€29/seat, SSO) starts with a 7-day trial and needs a card. Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
+> **Explain it once. Every AI knows it.**
 
 <p align="center">
   <a href="https://plugins.jetbrains.com/plugin/32059-cachly-brain">
@@ -43,6 +42,16 @@
   <br />
   <img src="https://cachly.dev/screenshots/intellij/shot2-doctor.png" alt="Brain Doctor: checks API key, instance and network, and names the fix" width="720" />
 </p>
+
+## 10-second quickstart
+
+1. **[Install Cachly Brain](https://plugins.jetbrains.com/plugin/32059-cachly-brain)** (Settings → Plugins → Marketplace). The offline inspector checks `CLAUDE.md`, `AGENTS.md`, `.cursorrules` and `SKILL.md` for leaked secrets and hidden instructions, without sign-in and without network.
+2. **Agree once, then sign in** in the browser with GitHub, Google or e-mail. The Free plan needs no credit card.
+3. **Click Connect AI Assistant** in the Cachly Brain tool window.
+
+**Other AI tools too?** One command connects them to the same Brain: `npx -y @cachly-dev/mcp-server@latest autopilot`
+
+Hosted in the EU (Germany). By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
 ---
 
@@ -140,16 +149,16 @@ Details: [Privacy policy](https://cachly.dev/legal/datenschutz).
 
 ## Pricing
 
-The plugin is free. It connects to your cachly Brain instance:
+The plugin is **free**. It connects to your cachly Brain:
 
-| Plan | Price | People |
-|------|-------|--------|
-| **Free** | €0 | 1 person, one Brain, 500 recalls a month |
-| **Solo** | €9.90/month | 1 person |
-| **Team** | €15 per seat/month | from 2 seats |
-| **Business** | €29 per seat/month | from 10 seats, with SSO |
+| Plan | Price | People | What you get |
+|------|-------|--------|--------------|
+| **Free** | €0 | 1 person | 1 Brain, 50 active lessons, 500 recalls a month |
+| **Solo** | €9.90/month | 1 person | Up to 3 Brains |
+| **Team** | €15 per seat/month | from 2 seats | Up to 10 Brains |
+| **Business** | €29 per seat/month | from 10 seats | Up to 25 Brains, SSO |
 
-Yearly prices and current limits: [cachly.dev/pricing](https://cachly.dev/pricing).
+Prices include 19 % VAT. Free needs a sign-in, but no credit card. Solo and Team start with 14 days free, no card needed. Business starts with 7 days for €0 and needs a card. Current plans and limits: [cachly.dev/pricing](https://cachly.dev/pricing?utm_source=jetbrains-marketplace&utm_medium=readme&utm_campaign=plugin-pricing).
 
 ---
 
@@ -158,12 +167,17 @@ Yearly prices and current limits: [cachly.dev/pricing](https://cachly.dev/pricin
 ```bash
 cd sdk/intellij
 ./gradlew buildPlugin
-# Ergebnis: build/distributions/cachly-brain-<version>.zip
-# Die Version kommt aus build.gradle.kts. Hier stand bis zum 17.08.2026 eine
-# feste 0.2.0, waehrend das Plugin bei 0.7.2 war: eine Zahl an zwei Orten
-# gepflegt laeuft immer auseinander, und eine veraltete liest sich wie ein
-# verlassenes Projekt.
+# Result: build/distributions/cachly-brain-<version>.zip
+# The version comes from build.gradle.kts.
 ```
+
+---
+
+## More from the makers of cachly
+
+- **[cachly.dev](https://cachly.dev)**: shared memory for AI coding tools. Explain it once, every AI knows it.
+- **[openben.dev](https://openben.dev)**: Ben, search reranking on ordinary CPU cores, without a GPU.
+- **[opencachedb.dev](https://opencachedb.dev)**: openCacheDB, one engine for your event and usage data.
 
 ---
 
