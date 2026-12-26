@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.cachly"
-version = "0.10.3"
+version = "0.10.4"
 
 // ── Die eigene Version als Datei ins Paket legen ──────────────────────────
 //

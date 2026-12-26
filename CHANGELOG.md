@@ -2,17 +2,24 @@
 
 ---
 
-## [Unreleased]
+## [0.10.4] - 2026-12-26
+
+### Security
+- **Self-hosted: your API key and prompts now go only to your server.** With your own API URL in the settings, the Claude Code hooks from "Set Up AI Files" still sent your prompts and your API key to `api.cachly.dev`. The Git hook sent your key there at every commit, and the CI files sent the key and the text of the pull request. All of them now use your server. If it is down or the address is wrong, they send nothing.
+- **Projects that are already set up are fixed too**, when you open the project or save the settings: the hooks and the MCP entries for Claude Code, Junie and AI Assistant. A notification names the changed files. For the CI files, run "Set Up AI Files" once more. To be safe, create a new API key on your server.
+
+### Added
+- **You see when your Brain helps:** Claude Code shows one line when cachly brings back a lesson, for example `✓ Cachly Memory (2026-12-03 · docker:layer-cache +2)`.
+- **Prompts in Japanese, Korean and Chinese bring back lessons** in Claude Code. Before, the hooks found nothing for them.
+- **Your critical rules come back after `/compact`** in Claude Code, in front of the briefing.
+- **Rule files tell your AI to save a correction right away**, so it is shown at the start of every later session.
+- **Project already set up?** Run Tools → Cachly Brain → Set Up AI Files once to get the new hooks and rule files.
 
 ### Fixed
-- **Security fix, self-hosted servers: the hooks now talk to your server.** With your own API URL in the settings, the Claude Code hooks from "Set Up AI Files" still sent your prompts and your API key to `api.cachly.dev`. The git `post-commit` hook sent your key there at every commit, and the CI files sent the key and the text of the pull request. All of them now carry the address of your server. If it is down or the address is wrong, they send nothing.
-- **Hooks that are already in your projects are fixed too:** when you open the project or save the settings. A notification names the changed files. For the CI files, run "Set Up AI Files" once more. To be safe, create a new API key on your server.
 - **No lesson is lost with several project windows open.** A lesson saved while the offline queue was being sent could disappear.
 - **File names with umlauts stay readable** in the Git hook and in "Import Lessons from Git History". Long commit messages are no longer cut in the middle of a character.
 
 ### Changed
-- **Rule files tell your AI to save a correction right away**, so it is shown at the start of every later session.
-- **Updated Claude Code hooks**, the same build as in the cachly MCP server.
 - **Usage statistics (off by default):** if you turned them on, the plugin now also reports how far sign-in and setup got. The first successful call is reported once, no longer at every project start. What is sent stays the same: event name, plugin version, Brain ID and your API key.
 
 ---

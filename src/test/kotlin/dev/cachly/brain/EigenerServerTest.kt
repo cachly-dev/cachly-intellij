@@ -184,7 +184,7 @@ class EigenerServerTest {
         brauche("node")
         val p = projektAus0103("alt")
 
-        assertEquals(5, HookAdresse.zieheNach(p, eigener, instanz, schluessel, heim).size)
+        assertEquals(7, HookAdresse.zieheNach(p, eigener, instanz, schluessel, heim).size)
         starteClaudeHooks(p)
 
         pruefeNurEigener()
@@ -494,19 +494,52 @@ class EigenerServerTest {
     private fun zieheNach(projekt: File, server: String = fern, id: String = instanz, key: String = schluessel) =
         HookAdresse.zieheNach(projekt, server, id, key, heim)
 
+    private val mcpDateien = listOf(".mcp.json", ".junie/mcp/mcp.json")
+
     @Test
-    fun `nachziehen aendert genau die fuenf Hooks und nur einmal`() {
+    fun `nachziehen aendert genau die fuenf Hooks und die zwei MCP-Dateien, und nur einmal`() {
         val p = projektAus0103("einmal")
         val vorher = p.walkTopDown().filter { it.isFile }.associate { it.relativeTo(p).path.replace('\\', '/') to it.readText() }
 
         val geaendert = zieheNach(p)
 
-        assertEquals(skripte.keys.map { ".claude/hooks/cachly-ambient-$it.mjs" } + ".git/hooks/post-commit", geaendert)
-        for ((rel, alt) in vorher) assertEquals(rel, if (rel in geaendert) HookAdresse.setze(alt, fern) else alt, File(p, rel).readText())
+        assertEquals(skripte.keys.map { ".claude/hooks/cachly-ambient-$it.mjs" } + ".git/hooks/post-commit" + mcpDateien, geaendert)
+        for ((rel, alt) in vorher) {
+            val soll = when (rel) { in mcpDateien -> alt.replace(vorgabe, fern); in geaendert -> HookAdresse.setze(alt, fern); else -> alt }
+            assertEquals(rel, soll, File(p, rel).readText())
+        }
         assertEquals(emptyList<String>(), zieheNach(p))
         // Der Server zieht um: Die alte Adresse geht, die neue kommt.
-        assertEquals(5, zieheNach(p, "https://neu.firma.invalid").size)
-        assertFalse(hook(p, "stop").readText().contains(fern))
+        assertEquals(7, zieheNach(p, "https://neu.firma.invalid").size)
+        assertEquals(emptyList<String>(), p.walkTopDown().filter { it.isFile && it.readText().contains(fern) }.toList())
+    }
+
+    @Test
+    fun `der Eintrag von AI Assistant im Heimordner wechselt mit, und der Hinweis sagt, dass er dort neu angehakt werden muss`() {
+        val p = projekt("ai")
+        val datei = AiAssistantAnbindung.globaleDatei(heim).apply { parentFile.mkdirs() }
+        datei.writeText(AiAssistantAnbindung.einfuegeText(AiAssistantAnbindung.serverEintrag(vorgabe, instanz, null, windows = false)))
+        assertEquals(listOf(datei.path), zieheNach(p))
+        assertTrue(datei.readText(), datei.readText().contains("\"CACHLY_API_URL\": \"$fern\""))
+        assertTrue(HookAdresse.hinweis(fern, listOf(datei.path), datei.path).contains("tick cachly again"))
+        assertFalse(HookAdresse.hinweis(fern, listOf(".mcp.json"), datei.path).contains("tick cachly again"))
+    }
+
+    @Test
+    fun `im MCP-Eintrag wechselt nur die Adresse, nie die eines anderen Kontos`() {
+        val alle = { _: String?, _: String? -> true }
+        val mit = "{\n  // mein Server\n  \"mcpServers\": {\"x\": {\"command\": \"y\"}, \"cachly\": {\"command\": \"npx\", \"env\": {\"CACHLY_API_URL\": \"$vorgabe\", \"A\": \"b\"}}}\n}\n"
+        assertEquals(mit.replace(vorgabe, fern), HookAdresse.setzeInMcp(mit, fern, alle))
+        // `setup` laesst die Vorgabe weg: Dann kommt die Adresse vor das Brain.
+        val ohne = "{\"mcpServers\": {\"cachly\": {\"command\": \"npx\", \"env\": {\"CACHLY_BRAIN_INSTANCE_ID\": \"$instanz\"}}}}"
+        val neu = HookAdresse.setzeInMcp(ohne, fern, alle)!!
+        assertEquals(neu, HookAdresse.setzeInMcp(ohne, fern) { i, k -> i == instanz && k == null })
+        val env = JsonParser.parseString(neu).asJsonObject["mcpServers"].asJsonObject["cachly"].asJsonObject["env"].asJsonObject
+        assertEquals(listOf(fern, instanz), listOf("CACHLY_API_URL", "CACHLY_BRAIN_INSTANCE_ID").map { env[it].asString })
+
+        assertNull(HookAdresse.setzeInMcp(mit, fern) { _, _ -> false })
+        assertNull(HookAdresse.setzeInMcp(mit.replace(vorgabe, "$fern/"), fern, alle))
+        assertNull(HookAdresse.setzeInMcp("{\"mcpServers\": {\"cachly\": {\"url\": \"https://mcp.example\"}}}", fern, alle))
     }
 
     @Test
@@ -515,7 +548,7 @@ class EigenerServerTest {
         val p = projektAus0103("anderes")
 
         // Im Heimordner liegt der Schluessel dieser IDE: Der Hook wuerde ihn an api.cachly.dev senden.
-        assertEquals(5, zieheNach(p, id = anderes).size)
+        assertEquals(7, zieheNach(p, id = anderes).size)
 
         // Dort liegt ein anderer Schluessel: Der Hook gehoert zu einem anderen Konto auf api.cachly.dev.
         val q = projektAus0103("fremd")
@@ -545,7 +578,7 @@ class EigenerServerTest {
         val lan = "http://10.0.0.5:3001"
         assertNull(CachlyApiClient.normalizeAndValidateApiUrl(lan))
         val p = projektAus0103("lan")
-        assertEquals(5, zieheNach(p, server = lan).size)
+        assertEquals(7, zieheNach(p, server = lan).size)
         assertTrue(hook(p, "prompt-submit").readText().contains("||= '$lan';"))
     }
 

@@ -4,12 +4,13 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.LocalFileSystem
 import java.io.File
 import java.net.URI
 
 /**
  * Die Adresse eines eigenen Servers in allem, was das Plugin ins Projekt schreibt und was ohne die IDE laeuft:
- * die Skripte fuer Claude Code, der Git-Hook und die CI-Dateien.
+ * die Skripte fuer Claude Code, der Git-Hook, die CI-Dateien und die MCP-Eintraege.
  *
  * WARUM (26.12.2026): Diese Programme sehen weder die Einstellungen der IDE noch das env aus .mcp.json. Fehlt die
  * Adresse, nehmen sie die Vorgabe des MCP-Pakets, api.cachly.dev. Bis 0.10.3 gingen so Prompts und API-Schluessel
@@ -100,34 +101,64 @@ internal object HookAdresse {
         }
     }
 
+    private val MCP_ADRESSE = Regex(""""CACHLY_API_URL"\s*:\s*"(?:[^"\\]|\\.)*"""")
+    private val MCP_INSTANZ = Regex(""""CACHLY_BRAIN_INSTANCE_ID"(?=\s*:)""")
+
+    /**
+     * Dasselbe fuer den cachly-Eintrag einer MCP-Datei. `Set Up AI Files` schreibt dort die Adresse von damals: Nach einem
+     * Wechsel des Servers spraeche der Agent weiter mit dem alten, also meist mit api.cachly.dev.
+     *
+     * Getauscht wird nur Text, Kommentare und andere Server bleiben. null: nicht unser Eintrag, schon richtig oder die
+     * Stelle ist nicht eindeutig.
+     */
+    fun setzeInMcp(text: String, adresse: String, unserer: (instanz: String?, schluessel: String?) -> Boolean): String? {
+        val server = CachlyInstructionWriter.parseJsoncObject(text)["mcpServers"] as? Map<*, *>
+        val env = (server?.get("cachly") as? Map<*, *>)?.get("env") as? Map<*, *> ?: return null
+        val alt = env["CACHLY_API_URL"] as? String
+        if (alt != null && eigene(alt) == adresse) return null
+        val schluessel = CachlyInstructionWriter.echterSchluessel(env["CACHLY_JWT"])
+        if (!unserer(env["CACHLY_BRAIN_INSTANCE_ID"] as? String, schluessel)) return null
+        val neu = "\"CACHLY_API_URL\": " + CachlyInstructionWriter.toJson(adresse, 0)
+        val stelle = (if (alt != null) MCP_ADRESSE else MCP_INSTANZ).findAll(text).singleOrNull() ?: return null
+        return text.replaceRange(stelle.range, if (alt != null) neu else "$neu, ${stelle.value}")
+    }
+
     private val HOOKS = listOf("session-start", "prompt-submit", "pre-tool", "stop").map { ".claude/hooks/cachly-ambient-$it.mjs" } +
         ".git/hooks/post-commit"
 
     /**
-     * Traegt den eigenen Server in Hooks nach, die schon im Projekt liegen. Ohne das saehe niemand den Fix, der sein
-     * Projekt mit 0.10.3 eingerichtet oder den Server erst danach eingetragen hat.
+     * Traegt den eigenen Server in Hooks und MCP-Dateien nach, die schon da sind. Ohne das saehe niemand den Fix, der
+     * sein Projekt mit 0.10.3 eingerichtet oder den Server erst danach eingetragen hat.
      *
-     * Angefasst wird ein Hook fuer das Brain dieser IDE und jeder, der mit ihrem Schluessel sendet (aus dem
-     * Heimordner, bis 0.8.6 aus dem Skript). Alle anderen gehoeren zu einem anderen Konto. Steht in der IDE
-     * api.cachly.dev, passiert nichts: Einen eigenen Server, den ein Kollege eingecheckt hat, nimmt das Plugin nie heraus.
+     * Angefasst wird, was zum Brain dieser IDE gehoert, und alles, was mit ihrem Schluessel sendet (aus dem Heimordner,
+     * sonst aus der Datei selbst). Alles andere gehoert zu einem anderen Konto. Steht in der IDE api.cachly.dev, passiert
+     * nichts: Einen eigenen Server, den ein Kollege eingecheckt hat, nimmt das Plugin nie heraus.
      *
      * Rein lokal, wirft nie. Gibt die geaenderten Dateien zurueck.
      */
     fun zieheNach(wurzel: File, apiUrl: String, instanceId: String, apiKey: String, heim: File): List<String> {
         val adresse = eigene(apiUrl) ?: return emptyList()
         val heimSchluessel = CachlyInstructionWriter.leseHeimSchluessel(heim)
-        return HOOKS.filter { rel ->
-            runCatching {
-                val datei = File(wurzel, rel)
-                val alt = if (datei.isFile) datei.readText() else ""
-                val schluessel = CachlyInstructionWriter.schluesselImHookSkript(alt) ?: heimSchluessel
-                val unserer = instanzZeile(alt)?.groupValues?.get(1) == instanceId.trim() || schluessel == apiKey.trim()
-                val neu = if (unserer) setze(alt, adresse) else null
-                if (neu == null || neu == alt) return@runCatching false
-                datei.writeText(neu)
-                true
-            }.getOrDefault(false)
+        fun unserer(instanz: String?, schluessel: String?) =
+            instanz == instanceId.trim() || (schluessel ?: heimSchluessel) == apiKey.trim()
+        fun aendere(datei: File, setze: (String) -> String?): Boolean = runCatching {
+            val alt = if (datei.isFile) datei.readText() else return@runCatching false
+            val neu = setze(alt)
+            if (neu == null || neu == alt) return@runCatching false
+            datei.writeText(neu)
+            true
+        }.getOrDefault(false)
+
+        val hooks = HOOKS.filter { rel ->
+            aendere(File(wurzel, rel)) { alt ->
+                val instanz = instanzZeile(alt)?.groupValues?.get(1)
+                if (unserer(instanz, CachlyInstructionWriter.schluesselImHookSkript(alt))) setze(alt, adresse) else null
+            }
         }
+        // Claude Code und Junie lesen aus dem Projekt, AI Assistant ab IDE 2025.3 aus dem Heimordner.
+        val mcp = listOf(".mcp.json", ".junie/mcp/mcp.json").associateWith { File(wurzel, it) } +
+            AiAssistantAnbindung.globaleDatei(heim).let { it.path to it }
+        return hooks + mcp.filterValues { datei -> aendere(datei) { setzeInMcp(it, adresse, ::unserer) } }.keys
     }
 
     /** Beim Oeffnen eines Projekts und nach dem Speichern der Einstellungen. Ohne Netz, darum ohne Einwilligung. */
@@ -138,17 +169,22 @@ internal object HookAdresse {
         ApplicationManager.getApplication().executeOnPooledThread {
             if (project.isDisposed) return@executeOnPooledThread
             val wurzel = CachlyInstructionWriter.findGitRoot(File(basis)) ?: File(basis)
-            val geaendert = zieheNach(wurzel, s.apiUrl, s.instanceId, s.apiKey, File(System.getProperty("user.home")))
+            val heim = File(System.getProperty("user.home"))
+            val geaendert = zieheNach(wurzel, s.apiUrl, s.instanceId, s.apiKey, heim)
             if (geaendert.isEmpty() || project.isDisposed) return@executeOnPooledThread
+            // Sofort ins VFS: Bis AI Assistant die geaenderte Datei bemerkt, spricht er mit dem alten Server.
+            val aiAssistant = AiAssistantAnbindung.globaleDatei(heim)
+            if (aiAssistant.path in geaendert) LocalFileSystem.getInstance().refreshAndFindFileByIoFile(aiAssistant)
             // Auch im leisen Modus: Der Schluessel kann schon an einen fremden Server gegangen sein.
             NotificationGroupManager.getInstance().getNotificationGroup(CachlyOnboarding.GROUP)
-                ?.createNotification("Cachly Brain: hooks now use your server", hinweis(adresse, geaendert), NotificationType.WARNING)
+                ?.createNotification("Cachly Brain: now using your server", hinweis(adresse, geaendert, aiAssistant.path), NotificationType.WARNING)
                 ?.notify(project)
         }
     }
 
-    internal fun hinweis(adresse: String, dateien: List<String>): String =
-        "The hooks in this project did not use your server ${escHtml(adresse)}. Your prompts and your API key could go to " +
-            "another server, by default api.cachly.dev. Fixed in ${dateien.joinToString(", ")}. " +
+    internal fun hinweis(adresse: String, dateien: List<String>, aiAssistant: String = ""): String =
+        "Some cachly files did not use your server ${escHtml(adresse)}. Your prompts and your API key could go to " +
+            "another server, by default api.cachly.dev. Fixed in ${dateien.joinToString(", ") { escHtml(it) }}. " +
+            (if (aiAssistant in dateien) "AI Assistant turns a changed server off: tick cachly again in ${AiAssistantAnbindung.MCP_KLICKWEG}. " else "") +
             "To be safe, create a new API key on your server."
 }
